@@ -1,5 +1,4 @@
 #include <algorithm>
-#include <limits> // workaround QTBUG-90395
 #include <thread>
 #include <utility>
 

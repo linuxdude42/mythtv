@@ -32,7 +32,6 @@
 // Std
 #include <array>
 #include <cmath>
-#include <limits> // workaround QTBUG-90395
 
 // Qt
 #include <QtGlobal>
