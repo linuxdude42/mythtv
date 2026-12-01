@@ -388,16 +388,8 @@ void MythSystemLegacyManager::run(void)
 
         m_mapLock.lock();
         m_jumpLock.lock();
-#if QT_VERSION < QT_VERSION_CHECK(6,4,0)
-        for (auto it = m_pMap.constBegin();
-             it != m_pMap.constEnd(); it++)
-        {
-            auto pid2 = it.key();
-            const auto& ms = it.value();
-#else
         for (auto [pid2, ms] : std::as_const(m_pMap).asKeyValueRange())
         {
-#endif
             if (!ms)
                 continue;
 

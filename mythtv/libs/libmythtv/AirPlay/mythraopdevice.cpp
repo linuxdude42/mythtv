@@ -246,21 +246,6 @@ void MythRAOPDevice::deleteClient(void)
     n.SetVisibility(n.GetVisibility() & ~MythNotification::kPlayback);
     GetNotificationCenter()->Queue(n);
 
-#if QT_VERSION < QT_VERSION_CHECK(6,1,0)
-    // clazy:exclude-next-line=detaching-member (erases item)
-    QList<MythRAOPConnection *>::iterator it = m_clients.begin();
-    while (it != m_clients.end())
-    {
-        if ((*it)->GetSocket()->state() == QTcpSocket::UnconnectedState)
-        {
-            LOG(VB_GENERAL, LOG_INFO, LOC + "Removing client connection.");
-            delete *it;
-            it = m_clients.erase(it);
-            break;
-        }
-        ++it;
-    }
-#else
     m_clients.removeIf( [](auto* conn) {
         if (conn->GetSocket()->state() != QTcpSocket::UnconnectedState)
             return false;
@@ -268,7 +253,6 @@ void MythRAOPDevice::deleteClient(void)
         delete conn;
         return true;
     } );
-#endif
     LOG(VB_GENERAL, LOG_DEBUG, LOC + "Exiting DeleteClient.");
 }
 
@@ -277,26 +261,6 @@ void MythRAOPDevice::DeleteAllClients(MythRAOPConnection *keep)
     LOG(VB_GENERAL, LOG_DEBUG, LOC + "Entering DeleteAllClients.");
     QMutexLocker locker(m_lock);
 
-#if QT_VERSION < QT_VERSION_CHECK(6,1,0)
-    // clazy:exclude-next-line=detaching-member (erases item)
-    QList<MythRAOPConnection*>::iterator it = m_clients.begin();
-
-    while (it != m_clients.end())
-    {
-        MythRAOPConnection *client = *it;
-        if (client == keep)
-        {
-            ++it;
-            continue;
-        }
-        LOG(VB_GENERAL, LOG_INFO, LOC +
-            QString("Removing client connection %1:%2")
-            .arg(client->GetSocket()->peerAddress().toString())
-            .arg(client->GetSocket()->peerPort()));
-        delete *it;
-        it = m_clients.erase(it);
-    }
-#else
     m_clients.removeIf( [keep](auto *client) {
         if (client == keep)
             return false;
@@ -307,7 +271,6 @@ void MythRAOPDevice::DeleteAllClients(MythRAOPConnection *keep)
         delete client;
         return true;
     } );
-#endif
     LOG(VB_GENERAL, LOG_DEBUG, LOC + "Exiting DeleteAllClients.");
 }
 
