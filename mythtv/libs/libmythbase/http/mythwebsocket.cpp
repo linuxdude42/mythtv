@@ -2,7 +2,6 @@
 #include <algorithm>
 #include <chrono>
 using namespace std::chrono_literals;
-#include <limits> // workaround QTBUG-90395
 
 // Qt
 #include <QThread>
