@@ -1015,9 +1015,7 @@ int MPEG2fixup::ProcessVideo(MPEG2frame *vf, mpeg2dec_t *dec)
             msg += QString("#%1 fl:%2%3%4%5%6 ")
                            .arg(info->current_picture->temporal_reference)
                            .arg(info->current_picture->nb_fields)
-                           .arg(coding_type)
-                           .arg(top_bottom)
-                           .arg(progressive)
+                           .arg(coding_type, top_bottom, progressive)
                            .arg(info->current_picture->flags >> 4, 0, 16);
         }
         msg += QString("pos: %1").arg(vf->m_pkt->pos);
@@ -1862,7 +1860,7 @@ int MPEG2fixup::ConvertToI(FrameList *orderedFrames, int headPos)
 
         LOG(VB_GENERAL, LOG_INFO,
             QString("Converting frame #%1 from %2 to I %3")
-                .arg(i).arg(GetFrameTypeT(spare)).arg(fname));
+                .arg(i).arg(GetFrameTypeT(spare), fname));
 
         spare->set_pkt(pkt);
         av_packet_unref(pkt);
