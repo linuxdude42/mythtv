@@ -179,9 +179,9 @@ namespace
                 QList<QDomNode> result;
                 QDomNodeList unf = elem.elementsByTagNameNS(ns, name);
                 result.reserve(unf.size());
-                for (int i = 0, size = unf.size(); i < size; ++i)
-                        if (unf.at(i).parentNode() == elem)
-                                result << unf.at(i);
+                for (auto && node : unf)
+                        if (node.parentNode() == elem)
+                                result << node;
                 return result;
         }
 }
@@ -269,8 +269,8 @@ public:
         QDomNodeList groups = item.elementsByTagNameNS(Parse::kMediaRSS,
             "group");
 
-        for (int i = 0; i < groups.size(); ++i)
-            result += CollectChildren(groups.at(i).toElement());
+        for (auto && group : groups)
+            result += CollectChildren(group.toElement());
 
         result += CollectChildren(item);
 
@@ -286,11 +286,11 @@ private:
              "content");
 
          result.reserve(entries.size());
-         for (int i = 0; i < entries.size(); ++i)
+         for (auto && node : entries)
          {
              MRSSEntry entry;
 
-             QDomElement en = entries.at(i).toElement();
+             QDomElement en = node.toElement();
              ArbitraryLocatedData d = GetArbitraryLocatedDataFor(en);
 
              if (en.hasAttribute("url"))
@@ -492,12 +492,12 @@ private:
                 .elementsByTagNameNS(Parse::kMediaRSS,
                 "comment");
             result.reserve(comments.size());
-            for (int i = 0; i < comments.size(); ++i)
+            for (auto && node : comments)
             {
                 MRSSComment comment =
                 {
                     .Type=QObject::tr("Comments"),
-                    .Comment=comments.at(i).toElement().text(),
+                    .Comment=node.toElement().text(),
                 };
                 result << comment;
             }
@@ -512,12 +512,12 @@ private:
                 .elementsByTagNameNS(Parse::kMediaRSS,
                 "response");
             result.reserve(result.capacity() + responses.size());
-            for (int i = 0; i < responses.size(); ++i)
+            for (auto && response : responses)
             {
                 MRSSComment comment =
                 {
                     .Type=QObject::tr("Responses"),
-                    .Comment=responses.at(i).toElement().text(),
+                    .Comment=response.toElement().text(),
                 };
                 result << comment;
             }
@@ -532,12 +532,12 @@ private:
                 .elementsByTagNameNS(Parse::kMediaRSS,
                 "backLink");
             result.reserve(result.capacity() + backlinks.size());
-            for (int i = 0; i < backlinks.size(); ++i)
+            for (auto && backlink : backlinks)
             {
                 MRSSComment comment =
                 {
                     .Type=QObject::tr("Backlinks"),
-                    .Comment=backlinks.at(i).toElement().text(),
+                    .Comment=backlink.toElement().text(),
                 };
                 result << comment;
             }
@@ -577,9 +577,9 @@ private:
                 .elementsByTagNameNS(Parse::kMediaRSS, "scene");
 
             result.reserve(scenesNodes.size());
-            for (int i = 0; i < scenesNodes.size(); ++i)
+            for (auto && node : scenesNodes)
             {
-                QDomElement sceneNode = scenesNodes.at(i).toElement();
+                QDomElement sceneNode = node.toElement();
                 MRSSScene scene =
                 {
                     .Title=sceneNode.firstChildElement("sceneTitle").text(),
@@ -1130,9 +1130,9 @@ QList<Enclosure> Parse::GetEnclosures(const QDomElement& entry)
     QList<Enclosure> result;
     QDomNodeList links = entry.elementsByTagName("enclosure");
     result.reserve(links.size());
-    for (int i = 0; i < links.size(); ++i)
+    for (auto && node : links)
     {
-        QDomElement link = links.at(i).toElement();
+        QDomElement link = node.toElement();
 
         Enclosure e =
         {

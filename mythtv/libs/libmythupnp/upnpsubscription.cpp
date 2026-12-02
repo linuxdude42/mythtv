@@ -265,12 +265,12 @@ bool UPNPSubscription::ProcessRequest(HTTPRequest *pRequest)
 
     // this deals with both one argument per property (compliant) and mutliple
     // arguments per property as sent by mediatomb
-    for (int i = 0; i < properties.size(); i++)
+    for (auto && property : properties)
     {
-        QDomNodeList arguments = properties.at(i).childNodes();
-        for (int j = 0; j < arguments.size(); j++)
+        QDomNodeList arguments = property.childNodes();
+        for (auto && argument : arguments)
         {
-            QDomElement e = arguments.at(j).toElement();
+            QDomElement e = argument.toElement();
             if (!e.isNull() && !e.text().isEmpty() && !e.tagName().isEmpty())
                 results.insert(e.tagName(), e.text());
         }
