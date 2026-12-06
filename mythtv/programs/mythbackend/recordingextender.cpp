@@ -1415,15 +1415,22 @@ void RecordingExtender::nameCleanup(const SportInfo& info, QString& name1, QStri
 void RecordingExtender::finishRecording(
     const RecordingInfo *ri, RecordingRule *rr, ActiveGame const& game)
 {
-    LOG(VB_GENERAL, LOG_INFO, LOC +
-        QString("Recording %1 rule %2 for '%3 @ %4' has finished. Stop recording.")
-        .arg(ri->GetRecordingID())
-        .arg(ruleIdAsString(rr), game.getTeam1(), game.getTeam2()));
+    QDateTime newEnd = MythDate::current().addSecs(
+        duration_cast<std::chrono::seconds>(game.getEndLate()).count());
+    auto delta = std::chrono::seconds(ri->GetRecordingEndTime().secsTo(newEnd));
+    // Round up so the recording never ends before now + end late.
+    auto minutesToAdd = std::chrono::ceil<std::chrono::minutes>(delta);
 
-    MythEvent me(QString("STOP_RECORDING %1 %2")
-                 .arg(ri->GetChanID())
-                 .arg(ri->GetRecordingStartTime(MythDate::ISODate)));
-    gCoreContext->dispatch(me);
+    LOG(VB_GENERAL, LOG_INFO, LOC +
+        QString("Recording %1 rule %2 for '%3 @ %4' has finished. Ending at %5 (%6 min adjustment).")
+        .arg(ri->GetRecordingID())
+        .arg(ruleIdAsString(rr), game.getTeam1(), game.getTeam2(),
+             newEnd.toString(Qt::ISODate))
+        .arg(minutesToAdd.count()));
+
+    if (minutesToAdd == std::chrono::minutes::zero())
+        return;
+    extendRecording(ri, rr, game, minutesToAdd);
 }
 
 /// Extend the current recording by XX minutes. The first time this is
@@ -1435,7 +1442,8 @@ void RecordingExtender::finishRecording(
 ///           extended.
 /// @param game A reference to the current sporting event.
 void RecordingExtender::extendRecording(
-    const RecordingInfo *ri, RecordingRule *rr, const ActiveGame& game)
+    const RecordingInfo *ri, RecordingRule *rr, const ActiveGame& game,
+    std::chrono::minutes minutesToAdd)
 {
     LOG(VB_GENERAL, LOG_DEBUG, LOC +
         QString("Recording %1 rule %2 for '%3 @ %4' scheduled to end soon. Extending recording.")
@@ -1456,9 +1464,10 @@ void RecordingExtender::extendRecording(
     // Update the recording end time.  The m_endOffset field is the
     // one that is used by the scheduler for timing.  The others are
     // only updated for consistency.
-    rr->m_endOffset += kExtensionTime.count();
+    rr->m_endOffset += minutesToAdd.count();
     QDateTime oldDt = ri->GetRecordingEndTime();
-    QDateTime newDt = oldDt.addSecs(kExtensionTimeInSec);
+    std::chrono::seconds secondsToAdd = minutesToAdd;
+    QDateTime newDt = oldDt.addSecs(secondsToAdd.count());
     rr->m_enddate = newDt.date();
     rr->m_endtime = newDt.time();
 
@@ -1572,6 +1581,7 @@ void RecordingExtender::processNewRecordings ()
         ActiveGame game(recordedID, ri->GetTitle());
         QString team1;
         QString team2;
+        game.setEndLate(std::chrono::minutes(rr->m_endOffset));
         if (!parseProgramInfo(ri->GetSubtitle(), ri->GetDescription(),
                               team1, team2))
         {
@@ -1691,7 +1701,7 @@ void RecordingExtender::processActiveRecordings ()
         if (ri->GetScheduledEndTime() <
             MythDate::current().addSecs(kExtensionTimeInSec))
         {
-            extendRecording(ri.get(), rr, game);
+            extendRecording(ri.get(), rr, game, kExtensionTime);
             it++;
             delete source;
             continue;
