@@ -326,7 +326,7 @@ void TextSubtitleParser::LoadSubtitles(bool inBackground)
     bool isUtf8 {false};
     auto qba = QByteArray::fromRawData(sub_data.rbuffer_text,
                                        sub_data.rbuffer_len);
-    isUtf8 = qba.isValidUtf8() || QStringConverter::encodingForData(qba).has_value();
+    isUtf8 = qba.isValidUtf8();
 
     // Create a format context and tie it to the file buffer.
     m_fmtCtx = avformat_alloc_context();
