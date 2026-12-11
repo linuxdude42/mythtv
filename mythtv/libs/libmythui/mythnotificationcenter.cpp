@@ -32,6 +32,15 @@
 static constexpr int8_t HGAP { 5 };
 static constexpr std::chrono::milliseconds DEFAULT_DURATION { 5s };
 
+static bool IsGuiThread()
+{
+#if QT_VERSION >= QT_VERSION_CHECK(6,8,0)
+    return QThread::isMainThread();
+#else
+    return QThread::currentThread() == QCoreApplication::instance()->thread();
+#endif
+}
+
 //// MythNotificationCenterEvent
 
 const QEvent::Type MythNotificationCenterEvent::kEventType =
@@ -753,10 +762,7 @@ NCPrivate::NCPrivate()
 
 NCPrivate::~NCPrivate()
 {
-    const bool isGuiThread =
-        QThread::currentThread() == QCoreApplication::instance()->thread();
-
-    if (!isGuiThread)
+    if (!IsGuiThread())
     {
         LOG(VB_GENERAL, LOG_ERR, LOC + "Destructor not called from GUI thread");
     }
@@ -1311,10 +1317,7 @@ MythNotificationCenter *MythNotificationCenter::GetInstance(void)
 MythNotificationCenter::MythNotificationCenter()
     : d(new NCPrivate())
 {
-    const bool isGuiThread =
-        QThread::currentThread() == QCoreApplication::instance()->thread();
-
-    if (!isGuiThread)
+    if (!IsGuiThread())
     {
         LOG(VB_GENERAL, LOG_ERR, LOC + "Constructor not called from GUI thread");
     }
@@ -1322,10 +1325,7 @@ MythNotificationCenter::MythNotificationCenter()
 
 MythNotificationCenter::~MythNotificationCenter()
 {
-    const bool isGuiThread =
-        QThread::currentThread() == QCoreApplication::instance()->thread();
-
-    if (!isGuiThread)
+    if (!IsGuiThread())
     {
         LOG(VB_GENERAL, LOG_ERR, LOC + "Destructor not called from GUI thread");
     }
@@ -1341,10 +1341,7 @@ bool MythNotificationCenter::Queue(const MythNotification &notification)
 
 void MythNotificationCenter::ProcessQueue(void)
 {
-    const bool isGuiThread =
-        QThread::currentThread() == QCoreApplication::instance()->thread();
-
-    if (!isGuiThread)
+    if (!IsGuiThread())
     {
         LOG(VB_GENERAL, LOG_ERR, LOC + "ProcessQueue not called from GUI thread");
         return;
