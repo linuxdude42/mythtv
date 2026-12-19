@@ -1286,7 +1286,7 @@ static bool doUpgradeTVDatabaseSchema(void)
         // Add football listings for the Canadian Football League.
         DBUpdates updates = getRecordingExtenderDbInfo(4);
         if (!performActualUpdate("MythTV", "DBSchemaVer",
-                                 updates, "1387", dbver))
+                                 updates, "1388", dbver))
             return false;
     }
     return true;
