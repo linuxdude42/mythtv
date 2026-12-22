@@ -352,11 +352,21 @@ void MythRAOPConnection::udpDataReady(QByteArray buf, const QHostAddress& /*peer
     }
 
     auto timestamp = framesToMs(extendTimestamp(rtptime));
-    if (timestamp < m_currentTimestamp)
+    // Once later audio has been sent to the sound card it's too late, even if
+    // that audio hasn't been heard yet.
+    if (timestamp < m_currentTimestamp ||
+        (m_audioStarted && timestamp < m_lastTimestamp))
     {
         LOG(VB_PLAYBACK, LOG_DEBUG, LOC +
             QString("Received packet %1 too late, ignoring")
             .arg(seq));
+        m_resends.remove(seq);
+        return;
+    }
+    if (m_audioQueue.contains(timestamp))
+    {
+        LOG(VB_PLAYBACK, LOG_DEBUG, LOC +
+            QString("Received duplicate packet %1, ignoring").arg(seq));
         return;
     }
     // regular data packet
