@@ -31,6 +31,7 @@
 
 #define LOC QString("RAOP Conn: ")
 static constexpr size_t MAX_PACKET_SIZE { 2048 };
+static constexpr size_t SYNC_PACKET_SIZE { 20 };
 
 EVP_PKEY *MythRAOPConnection::g_devPrivKey = nullptr;
 QString MythRAOPConnection::g_rsaLastError;
@@ -368,6 +369,13 @@ void MythRAOPConnection::udpDataReady(QByteArray buf, const QHostAddress& /*peer
 
 void MythRAOPConnection::ProcessSync(const QByteArray &buf)
 {
+    // Do this first.  Any work done before reading the clock delays playback.
+    auto arrival = nowAsDuration<std::chrono::milliseconds>();
+
+    if (static_cast<size_t>(buf.size()) < SYNC_PACKET_SIZE)
+        return;
+    m_timeLastSync = arrival;
+
     bool    first       = (uint8_t)buf[0] == 0x90; // First sync is 0x90,0x54
     const char *req     = buf.constData();
     uint64_t current_ts = qFromBigEndian(*(uint32_t *)(req + 4));
@@ -385,8 +393,6 @@ void MythRAOPConnection::ProcessSync(const QByteArray &buf)
 
     LOG(VB_PLAYBACK, LOG_DEBUG, LOC + QString("Receiving %1SYNC packet")
         .arg(first ? "first " : ""));
-
-    m_timeLastSync = nowAsDuration<std::chrono::milliseconds>();
 
     LOG(VB_PLAYBACK, LOG_DEBUG, LOC + QString("SYNC: cur:%1 next:%2 time:%3")
         .arg(m_currentTimestamp.count()).arg(m_nextTimestamp.count())
@@ -1869,7 +1875,6 @@ void MythRAOPConnection::deleteEventClient(void)
 
 void MythRAOPConnection::SendNotification(bool update)
 {
-    QImage image = m_artwork.isEmpty() ? QImage() : QImage::fromData(m_artwork);
     auto duration = std::chrono::seconds(
         lroundf(static_cast<float>(m_progressEnd-m_progressStart) / m_frameRate));
     int position =
@@ -1879,6 +1884,8 @@ void MythRAOPConnection::SendNotification(bool update)
 
     if (!update || !m_firstSend)
     {
+        // Decoding the artwork is slow. Only do it when it will be used.
+        QImage image = m_artwork.isEmpty() ? QImage() : QImage::fromData(m_artwork);
         n = new MythMediaNotification(MythNotification::kNew,
                                       image, m_dmap, duration, position);
     }
