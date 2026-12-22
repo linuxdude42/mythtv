@@ -57,6 +57,8 @@ static constexpr std::chrono::milliseconds AUDIO_BUFFER { 100ms };
 static constexpr std::chrono::milliseconds TIME_REQUEST_INTERVAL { 3s };
 // How many clock measurements to choose from
 static constexpr size_t MAX_CLOCK_SAMPLES { 8 };
+// The oldest a SYNC packet may be before its NTP time is considered bogus
+static constexpr std::chrono::milliseconds MAX_SYNC_AGE { 2s };
 
 // All timing is relative, so use a clock that never jumps when the
 // system time is adjusted.
@@ -402,6 +404,19 @@ void MythRAOPConnection::ProcessSync(const QByteArray &buf)
     if (static_cast<size_t>(buf.size()) < SYNC_PACKET_SIZE)
         return;
     m_timeLastSync = arrival;
+
+    // The packet says what should be playing at the time it was sent, not at
+    // the time it arrived.
+    if (!m_clockSamples.isEmpty())
+    {
+        uint32_t ntpSec   = qFromBigEndian(*(uint32_t *)(buf.constData() + 8));
+        uint32_t ntpTicks = qFromBigEndian(*(uint32_t *)(buf.constData() + 12));
+        auto sent = NTPToLocal(ntpSec, ntpTicks) - m_clockSkew;
+        if (sent < arrival && arrival - sent < MAX_SYNC_AGE)
+            m_timeLastSync = sent;
+        LOG(VB_PLAYBACK, LOG_DEBUG, LOC + QString("SYNC packet took %1ms to arrive")
+            .arg((arrival - sent).count()));
+    }
 
     bool    first       = (uint8_t)buf[0] == 0x90; // First sync is 0x90,0x54
     const char *req     = buf.constData();
