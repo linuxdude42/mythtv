@@ -62,6 +62,15 @@ static constexpr std::chrono::milliseconds MAX_SYNC_AGE { 2s };
 // How much audio to queue while waiting for the first SYNC packet. This is
 // the normal latency of an AirPlay stream.
 static constexpr std::chrono::milliseconds MAX_SYNC_WAIT { 2s };
+// Skip audio or insert silence if playback is further out than this
+static constexpr std::chrono::milliseconds MAX_SYNC_ERROR { 200ms };
+// Start again instead if it is further out than this
+static constexpr std::chrono::milliseconds MAX_REALIGN { 1s };
+// The minimum time between doing so
+static constexpr std::chrono::milliseconds REALIGN_INTERVAL { 10s };
+// Number of measurements over which to average the playback error. There are
+// about 125 per second.
+static constexpr double SYNC_ERROR_SAMPLES { 64.0 };
 
 // All timing is relative, so use a clock that never jumps when the
 // system time is adjusted.
@@ -445,54 +454,12 @@ void MythRAOPConnection::ProcessSync(const QByteArray &buf)
         .arg(m_currentTimestamp.count()).arg(m_nextTimestamp.count())
         .arg(m_timeLastSync.count()));
 
-    std::chrono::milliseconds delay = framesToMs((uint64_t)m_audioQueue.size() * m_framesPerPacket);
-    std::chrono::milliseconds audiots = m_audio->GetAudiotime();
-    std::chrono::milliseconds currentLatency = 0ms;
-
-    if (m_audioStarted)
-    {
-        currentLatency = audiots - m_currentTimestamp;
-    }
-
     LOG(VB_PLAYBACK, LOG_DEBUG, LOC +
-        QString("RAOP timestamps: about to play:%1 desired:%2 latency:%3")
-        .arg(audiots.count()).arg(m_currentTimestamp.count())
-        .arg(currentLatency.count()));
-
-    delay += m_audio->GetAudioBufferedTime();
-    delay += currentLatency;
-
-    LOG(VB_PLAYBACK, LOG_DEBUG, LOC +
-        QString("Queue=%1 buffer=%2ms ideal=%3ms diffts:%4ms")
-        .arg(m_audioQueue.size())
-        .arg(delay.count())
+        QString("Queue=%1ms card=%2ms ideal=%3ms sync error=%4ms")
+        .arg(framesToMs(m_audioQueue.size() * m_framesPerPacket).count())
+        .arg(m_audio->GetAudioBufferedTime().count())
         .arg(m_bufferLength.count())
-        .arg((m_bufferLength-delay).count()));
-
-    if (m_adjustedLatency <= 0ms && m_audioStarted &&
-        (-currentLatency > AUDIOCARD_BUFFER))
-    {
-        // Too much delay in playback.
-        // The threshold is a value chosen to be loose enough so it doesn't
-        // trigger too often, but should be low enough to detect any accidental
-        // interruptions.
-        // Will drop some frames in next ProcessAudio
-        LOG(VB_PLAYBACK, LOG_DEBUG, LOC +
-            QString("Too much delay (%1ms), adjusting")
-            .arg((m_bufferLength - delay).count()));
-
-        m_adjustedLatency = m_cardLatency + m_networkLatency;
-
-        // Expire old audio
-        ExpireResendRequests(m_currentTimestamp - m_adjustedLatency);
-        int res = ExpireAudio(m_currentTimestamp - m_adjustedLatency);
-        if (res > 0)
-        {
-            LOG(VB_PLAYBACK, LOG_DEBUG, LOC + QString("Drop %1 packets").arg(res));
-        }
-
-        m_audioStarted = false;
-    }
+        .arg(m_syncError, 0, 'f', 1));
 }
 
 /**
@@ -827,89 +794,149 @@ void MythRAOPConnection::ProcessAudio()
         // packets, so unpause as early as possible
         m_audio->Pause(false);
     }
-    auto     dtime    = clockNow<std::chrono::milliseconds>() - m_timeLastSync;
-    auto     rtp      = dtime + m_currentTimestamp;
-    auto     buffered = m_audioStarted ? m_audio->GetAudioBufferedTime() : 0ms;
+
+    // The timestamp of the audio that should be leaving the sound card now
+    auto target = clockNow<std::chrono::milliseconds>() - m_timeLastSync
+        + m_currentTimestamp;
+    CheckSync(target);
 
     // Keep audio framework buffer as short as possible, keeping everything in
-    // m_audioQueue, so we can easily reset the least amount possible
-    if (buffered > AUDIOCARD_BUFFER)
-        return;
+    // m_audioQueue, so we can easily reset the least amount possible, and
+    // there is time to receive missed packets.
+    auto ahead = std::max(AUDIOCARD_BUFFER, m_cardLatency + AUDIO_BUFFER);
+    if (m_bufferLength > 0ms)
+        ahead = std::min(ahead, m_bufferLength * 2 / 3);
 
-    // Also make sure m_audioQueue never goes to less than 1/3 of the RDP stream
-    // total latency, this should gives us enough time to receive missed packets
-    std::chrono::milliseconds queue = framesToMs((uint64_t)m_audioQueue.size() * m_framesPerPacket);
-    if (queue < m_bufferLength / 3)
-        return;
-
-    rtp += buffered;
-
-    // How many packets to add to the audio card, to fill AUDIOCARD_BUFFER
-    int max_packets    = ((AUDIOCARD_BUFFER - buffered).count()
-                          * m_frameRate / 1000) / m_framesPerPacket;
-    int i              = 0;
-    std::chrono::milliseconds timestamp = 0ms;
-
+    auto expire = 0ms;
     for (auto packet_it = m_audioQueue.constBegin();
-         packet_it != m_audioQueue.constEnd() && i <= max_packets;
-         ++packet_it)
+         packet_it != m_audioQueue.constEnd(); ++packet_it)
     {
-        timestamp = packet_it.key();
-        if (timestamp >= rtp)
+        auto timestamp = packet_it.key();
+        // Whether a packet is due only depends on the clock. It must not
+        // depend on what is currently playing, or the sound card runs dry
+        // whenever playback isn't late.
+        if (timestamp >= target + ahead)
         {
             // QMap is sorted, so no need to continue if not found
             break;
         }
-
-        if (!m_audioStarted)
-        {
-            m_audio->Reset(); // clear audio card
-        }
+        expire = timestamp + 1ms;
         AudioPacket frames = packet_it.value();
 
-        if (m_lastSequence != frames.seq)
+        if (!m_audioStarted || m_realign != 0ms || m_lastSequence != frames.seq)
         {
-            LOG(VB_PLAYBACK, LOG_ERR, LOC +
-                QString("Audio discontinuity seen. Played %1 (%3) expected %2")
-                .arg(frames.seq).arg(m_lastSequence).arg(timestamp.count()));
-            m_lastSequence = frames.seq;
+            // How many frames of silence are needed for this packet to be
+            // heard on time
+            int64_t silence = 0;
+            if (!m_audioStarted)
+            {
+                auto latency = std::clamp(m_cardLatency, 0ms,
+                                          std::max(ahead - AUDIO_BUFFER, 0ms));
+                silence = MsToFrame(timestamp - target - latency);
+            }
+            else
+            {
+                // Fill the gap left by any lost packets. This is always a
+                // whole number of packets, so don't let rounding errors in
+                // the timestamps add up.
+                auto lost = MsToFrame(timestamp - m_lastTimestamp) / m_framesPerPacket;
+                silence = (lost * m_framesPerPacket) + MsToFrame(m_realign);
+            }
+            if (silence < 0)
+                continue; // too late, skip it
+
+            if (!m_audioStarted)
+            {
+                m_audio->Reset(); // clear audio card
+                m_audioStarted = true;
+                m_alignTime = clockNow<std::chrono::milliseconds>();
+                m_syncError = 0.0;
+            }
+            else if (m_realign == 0ms)
+            {
+                LOG(VB_PLAYBACK, LOG_ERR, LOC +
+                    QString("Audio discontinuity seen. Played %1 (%3) expected %2")
+                    .arg(frames.seq).arg(m_lastSequence).arg(timestamp.count()));
+            }
+            m_realign = 0ms;
+            AddSilence(timestamp, silence);
         }
-        m_lastSequence++;
+        m_lastSequence = frames.seq + 1;
 
         for (const auto & data : std::as_const(*frames.data))
         {
-            int offset = 0;
-            int framecnt = 0;
-
-            if (m_adjustedLatency > 0ms)
-            {
-                    // calculate how many frames we have to drop to catch up
-                offset = (m_adjustedLatency.count() * m_frameRate / 1000) *
-                    m_audio->GetBytesPerFrame();
-                offset = std::min(offset, data.length);
-                framecnt = offset / m_audio->GetBytesPerFrame();
-                m_adjustedLatency -= framesToMs(framecnt+1);
-                LOG(VB_PLAYBACK, LOG_DEBUG, LOC +
-                    QString("ProcessAudio: Dropping %1 frames to catch up "
-                            "(%2ms to go)")
-                    .arg(framecnt).arg(m_adjustedLatency.count()));
-                timestamp += framesToMs(framecnt);
-            }
-            m_audio->AddData((char *)data.data + offset,
-                             data.length - offset,
-                             std::chrono::milliseconds(timestamp), framecnt);
+            m_audio->AddData((char *)data.data, data.length, timestamp, data.frames);
             timestamp += m_audio->LengthLastData();
         }
-        i++;
-        m_audioStarted = true;
+        m_lastTimestamp = timestamp;
     }
 
-    ExpireAudio(timestamp);
-    m_lastTimestamp = timestamp;
+    ExpireAudio(expire);
+    ExpireResendRequests(expire);
 
     // restart audio timer should we stop receiving data on regular interval,
     // we need to continue processing the audio queue
     m_dequeueAudioTimer->start(AUDIO_BUFFER);
+}
+
+/**
+ * CheckSync:
+ * Measure how far playback is from where it should be, and arrange for
+ * ProcessAudio to correct it if necessary.
+ * \param target The timestamp of the audio that should be playing now.
+ */
+void MythRAOPConnection::CheckSync(std::chrono::milliseconds target)
+{
+    if (!m_audioStarted)
+        return;
+
+    if (m_audio->GetAudioBufferedTime() < AUDIO_BUFFER / 2)
+    {
+        LOG(VB_PLAYBACK, LOG_DEBUG, LOC + "Audio card ran dry, restarting");
+        m_audioStarted = false;
+        m_realign = 0ms;
+        return;
+    }
+
+    // The position reported by the sound card moves in steps, so average it.
+    // Positive is early, negative is late.
+    auto error = m_audio->GetAudiotime() - target;
+    m_syncError += (error.count() - m_syncError) / SYNC_ERROR_SAMPLES;
+
+    // The effect of a correction can't be seen until the audio already in the
+    // sound card has been played.
+    if (clockNow<std::chrono::milliseconds>() - m_alignTime < REALIGN_INTERVAL)
+        return;
+    if (std::abs(m_syncError) < MAX_SYNC_ERROR.count() ||
+        std::chrono::abs(error) < MAX_SYNC_ERROR)
+        return;
+
+    LOG(VB_PLAYBACK, LOG_INFO, LOC + QString("Playback is %1ms %2, adjusting")
+        .arg(std::chrono::abs(error).count()).arg(error > 0ms ? "early" : "late"));
+    if (std::chrono::abs(error) > MAX_REALIGN)
+    {
+        // The client probably changed its timestamps without sending a FLUSH
+        m_audioStarted = false;
+        return;
+    }
+    m_realign = error;
+    m_alignTime = clockNow<std::chrono::milliseconds>();
+}
+
+/**
+ * AddSilence:
+ * Send silence to the sound card.
+ * \param timestamp The timestamp of the audio that will follow the silence.
+ * \param frames    The number of frames of silence.
+ */
+void MythRAOPConnection::AddSilence(std::chrono::milliseconds timestamp,
+                                    int64_t frames)
+{
+    if (frames <= 0)
+        return;
+    QByteArray silence(frames * m_audio->GetBytesPerFrame(), 0);
+    m_audio->AddData(silence.data(), silence.size(), timestamp - framesToMs(frames),
+                     static_cast<int>(frames));
 }
 
 int MythRAOPConnection::ExpireAudio(std::chrono::milliseconds timestamp)
@@ -937,6 +964,7 @@ void MythRAOPConnection::ResetAudio(void)
     ExpireAudio(std::chrono::milliseconds::max());
     ExpireResendRequests(std::chrono::milliseconds::max());
     m_audioStarted = false;
+    m_realign = 0ms;
 }
 
 void MythRAOPConnection::timeout(void)
@@ -1436,7 +1464,7 @@ void MythRAOPConnection::ProcessRequest(const QStringList &header,
                     // Calculate audio card latency
                 if (m_cardLatency < 0ms)
                 {
-                    m_adjustedLatency = m_cardLatency = AudioCardLatency();
+                    m_cardLatency = AudioCardLatency();
                     // if audio isn't started, start playing 500ms worth of silence
                     // and measure timestamp difference
                     LOG(VB_PLAYBACK, LOG_DEBUG, LOC +
@@ -1779,9 +1807,9 @@ uint64_t MythRAOPConnection::extendTimestamp(uint32_t timestamp)
     return m_lastFrame;
 }
 
-uint64_t MythRAOPConnection::MsToFrame(std::chrono::milliseconds millis) const
+int64_t MythRAOPConnection::MsToFrame(std::chrono::milliseconds millis) const
 {
-    return millis.count() * m_frameRate / 1000ULL;
+    return millis.count() * m_frameRate / 1000LL;
 }
 
 /**

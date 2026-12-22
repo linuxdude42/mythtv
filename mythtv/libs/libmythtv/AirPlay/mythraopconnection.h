@@ -84,6 +84,8 @@ class MTV_PUBLIC MythRAOPConnection : public QObject
                                QList<AudioData> *dest);
     int      ExpireAudio(std::chrono::milliseconds timestamp);
     void     ResetAudio(void);
+    void     CheckSync(std::chrono::milliseconds target);
+    void     AddSilence(std::chrono::milliseconds timestamp, int64_t frames);
     void     ProcessRequest(const QStringList &header,
                             const QByteArray &content);
     static void  FinishResponse(RaopNetStream *stream, QTcpSocket *socket,
@@ -116,7 +118,7 @@ class MTV_PUBLIC MythRAOPConnection : public QObject
     static QStringList splitLines(const QByteArray &lines);
     static QString     stringFromSeconds(int timeInSeconds);
     std::chrono::milliseconds framesToMs(uint64_t frames) const;
-    uint64_t MsToFrame(std::chrono::milliseconds millis) const;
+    int64_t  MsToFrame(std::chrono::milliseconds millis) const;
     uint64_t extendTimestamp(uint32_t timestamp);
 
     // notification functions
@@ -202,6 +204,7 @@ class MTV_PUBLIC MythRAOPConnection : public QObject
     // it can't go below zero.
     uint64_t        m_lastFrame           {1ULL << 32};
     uint16_t        m_lastSequence        {0};
+    // timestamp of the end of the audio sent to the sound card
     std::chrono::milliseconds  m_lastTimestamp       {0ms};
     std::chrono::milliseconds  m_currentTimestamp    {0ms};
     uint16_t        m_nextSequence        {0};
@@ -210,7 +213,9 @@ class MTV_PUBLIC MythRAOPConnection : public QObject
     std::chrono::milliseconds  m_timeLastSync        {0ms};
     bool            m_haveSync            {false};
     std::chrono::milliseconds  m_cardLatency         {-1ms};
-    std::chrono::milliseconds  m_adjustedLatency     {-1ms};
+    double          m_syncError           {0.0}; // in ms, averaged
+    std::chrono::milliseconds  m_realign             {0ms};
+    std::chrono::milliseconds  m_alignTime           {0ms};
     bool            m_audioStarted        {false};
 
     // clock sync
