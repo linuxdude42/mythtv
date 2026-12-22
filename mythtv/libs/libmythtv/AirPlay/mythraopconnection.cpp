@@ -59,6 +59,9 @@ static constexpr std::chrono::milliseconds TIME_REQUEST_INTERVAL { 3s };
 static constexpr size_t MAX_CLOCK_SAMPLES { 8 };
 // The oldest a SYNC packet may be before its NTP time is considered bogus
 static constexpr std::chrono::milliseconds MAX_SYNC_AGE { 2s };
+// How much audio to queue while waiting for the first SYNC packet. This is
+// the normal latency of an AirPlay stream.
+static constexpr std::chrono::milliseconds MAX_SYNC_WAIT { 2s };
 
 // All timing is relative, so use a clock that never jumps when the
 // system time is adjusted.
@@ -404,6 +407,7 @@ void MythRAOPConnection::ProcessSync(const QByteArray &buf)
     if (static_cast<size_t>(buf.size()) < SYNC_PACKET_SIZE)
         return;
     m_timeLastSync = arrival;
+    m_haveSync = true;
 
     // The packet says what should be playing at the time it was sent, not at
     // the time it arrived.
@@ -803,6 +807,19 @@ void MythRAOPConnection::ProcessAudio()
 {
     if (!m_streamingStarted || !m_audio)
         return;
+
+    if (!m_haveSync)
+    {
+        // Don't know when to play anything yet. SYNC packets use a different
+        // socket, so audio may well arrive first.
+        if (framesToMs(m_audioQueue.size() * m_framesPerPacket) < MAX_SYNC_WAIT)
+            return;
+        LOG(VB_PLAYBACK, LOG_WARNING, LOC +
+            "No SYNC packet received, starting playback without one.");
+        m_currentTimestamp = m_audioQueue.firstKey();
+        m_timeLastSync = clockNow<std::chrono::milliseconds>();
+        m_haveSync = true;
+    }
 
     if (m_audio->IsPaused())
     {
@@ -1506,6 +1523,8 @@ void MythRAOPConnection::ProcessRequest(const QStringList &header,
         *m_textStream << "RTP-Info: rtptime=" << QString::number(static_cast<uint32_t>(MsToFrame(timestamp)))
                       << "\r\n";
         m_streamingStarted = false;
+        // The next SYNC packet will say when to start playing again
+        m_haveSync = false;
         ResetAudio();
     }
     else if (option == "SET_PARAMETER")

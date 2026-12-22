@@ -208,6 +208,7 @@ class MTV_PUBLIC MythRAOPConnection : public QObject
     std::chrono::milliseconds  m_nextTimestamp       {0ms};
     std::chrono::milliseconds  m_bufferLength        {0ms};
     std::chrono::milliseconds  m_timeLastSync        {0ms};
+    bool            m_haveSync            {false};
     std::chrono::milliseconds  m_cardLatency         {-1ms};
     std::chrono::milliseconds  m_adjustedLatency     {-1ms};
     bool            m_audioStarted        {false};
