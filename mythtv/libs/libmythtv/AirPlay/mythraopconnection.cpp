@@ -53,6 +53,15 @@ static constexpr std::chrono::milliseconds AUDIOCARD_BUFFER { 500ms };
 // anything lower than 50ms on windows, isn't reliable
 static constexpr std::chrono::milliseconds AUDIO_BUFFER { 100ms };
 
+// All timing is relative, so use a clock that never jumps when the
+// system time is adjusted.
+template <typename T>
+static T clockNow()
+{
+    return std::chrono::duration_cast<T>(
+        std::chrono::steady_clock::now().time_since_epoch());
+}
+
 class RaopNetStream
 {
 public:
@@ -370,7 +379,7 @@ void MythRAOPConnection::udpDataReady(QByteArray buf, const QHostAddress& /*peer
 void MythRAOPConnection::ProcessSync(const QByteArray &buf)
 {
     // Do this first.  Any work done before reading the clock delays playback.
-    auto arrival = nowAsDuration<std::chrono::milliseconds>();
+    auto arrival = clockNow<std::chrono::milliseconds>();
 
     if (static_cast<size_t>(buf.size()) < SYNC_PACKET_SIZE)
         return;
@@ -520,7 +529,7 @@ void MythRAOPConnection::SendTimeRequest(void)
 
     uint32_t ntpSec {0};
     uint32_t ntpTicks {0};
-    auto usecs = nowAsDuration<std::chrono::microseconds>();
+    auto usecs = clockNow<std::chrono::microseconds>();
     microsecondsToNTP(usecs, ntpSec, ntpTicks);
 
     std::array<uint8_t,32> req {
@@ -556,7 +565,7 @@ void MythRAOPConnection::ProcessTimeResponse(const QByteArray &buf)
     uint32_t ntpSec   = qFromBigEndian(*(uint32_t *)(req + 8));
     uint32_t ntpTicks = qFromBigEndian(*(uint32_t *)(req + 12));
     auto time1 = NTPToLocal(ntpSec, ntpTicks);
-    auto time2 = nowAsDuration<std::chrono::milliseconds>();
+    auto time2 = clockNow<std::chrono::milliseconds>();
     LOG(VB_PLAYBACK, LOG_DEBUG, LOC + QString("Read back time (Local %1.%2)")
         .arg(ntpSec,8,16,QChar('0')).arg(ntpTicks,8,16,QChar('0')));
     // network latency equal time difference in ms between request and response
@@ -750,7 +759,7 @@ void MythRAOPConnection::ProcessAudio()
         // packets, so unpause as early as possible
         m_audio->Pause(false);
     }
-    auto     dtime    = nowAsDuration<std::chrono::milliseconds>() - m_timeLastSync;
+    auto     dtime    = clockNow<std::chrono::milliseconds>() - m_timeLastSync;
     auto     rtp      = dtime + m_currentTimestamp;
     auto     buffered = m_audioStarted ? m_audio->GetAudioBufferedTime() : 0ms;
 
