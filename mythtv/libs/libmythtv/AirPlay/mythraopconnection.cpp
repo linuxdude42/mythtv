@@ -277,9 +277,9 @@ void MythRAOPConnection::udpDataReady(QByteArray buf, const QHostAddress& /*peer
 
     uint8_t  type = 0;
     uint16_t seq = 0;
-    uint64_t firstframe = 0;
+    uint32_t rtptime = 0;
 
-    if (!GetPacketType(buf, type, seq, firstframe))
+    if (!GetPacketType(buf, type, seq, rtptime))
     {
         LOG(VB_PLAYBACK, LOG_DEBUG, LOC +
             QString("Packet doesn't start with valid Rtp Header (0x%1)")
@@ -297,7 +297,7 @@ void MythRAOPConnection::udpDataReady(QByteArray buf, const QHostAddress& /*peer
 
         case FIRSTAUDIO_DATA:
             m_nextSequence      = seq;
-            m_nextTimestamp     = framesToMs(firstframe);
+            m_nextTimestamp     = framesToMs(extendTimestamp(rtptime));
             // With iTunes we know what the first sequence is going to be.
             // iOS device do not tell us before streaming start what the first
             // packet is going to be.
@@ -319,7 +319,7 @@ void MythRAOPConnection::udpDataReady(QByteArray buf, const QHostAddress& /*peer
             return;
     }
 
-    auto timestamp = framesToMs(firstframe);
+    auto timestamp = framesToMs(extendTimestamp(rtptime));
     if (timestamp < m_currentTimestamp)
     {
         LOG(VB_PLAYBACK, LOG_DEBUG, LOC +
@@ -348,7 +348,7 @@ void MythRAOPConnection::udpDataReady(QByteArray buf, const QHostAddress& /*peer
         {
             LOG(VB_PLAYBACK, LOG_DEBUG, LOC +
                 QString("Received required resend %1 (with ts:%2 last:%3)")
-                .arg(seq).arg(firstframe).arg(m_nextSequence));
+                .arg(seq).arg(rtptime).arg(m_nextSequence));
             m_resends.remove(seq);
         }
         else
@@ -387,14 +387,15 @@ void MythRAOPConnection::ProcessSync(const QByteArray &buf)
 
     bool    first       = (uint8_t)buf[0] == 0x90; // First sync is 0x90,0x54
     const char *req     = buf.constData();
-    uint64_t current_ts = qFromBigEndian(*(uint32_t *)(req + 4));
-    uint64_t next_ts    = qFromBigEndian(*(uint32_t *)(req + 16));
+    uint32_t current_ts = qFromBigEndian(*(uint32_t *)(req + 4));
+    uint32_t next_ts    = qFromBigEndian(*(uint32_t *)(req + 16));
 
-    m_currentTimestamp  = framesToMs(current_ts);
-    m_nextTimestamp     = framesToMs(next_ts);
+    m_currentTimestamp  = framesToMs(extendTimestamp(current_ts));
+    m_nextTimestamp     = framesToMs(extendTimestamp(next_ts));
     m_bufferLength      = m_nextTimestamp - m_currentTimestamp;
 
-    if (current_ts > m_progressStart)
+    // These wrap, so compare the difference
+    if (static_cast<int32_t>(current_ts - m_progressStart) > 0)
     {
         m_progressCurrent = next_ts;
         SendNotification(true);
@@ -624,7 +625,7 @@ void MythRAOPConnection::timevalToNTP(timeval t, uint32_t &ntpSec, uint32_t &ntp
 ///                  always set.
 /// \returns true if the packet header was successfully parsed.
 bool MythRAOPConnection::GetPacketType(const QByteArray &buf, uint8_t &type,
-                                       uint16_t &seq, uint64_t &timestamp)
+                                       uint16_t &seq, uint32_t &timestamp)
 {
     // All RAOP packets start with | 0x80/0x90 (first sync) | PACKET_TYPE |
     if ((uint8_t)buf[0] != 0x80 && (uint8_t)buf[0] != 0x90)
@@ -980,7 +981,7 @@ void MythRAOPConnection::ProcessRequest(const QStringList &header,
     // process RTP-info field
     bool gotRTP = false;
     uint16_t RTPseq = 0;
-    uint64_t RTPtimestamp = 0;
+    uint32_t RTPtimestamp = 0;
     if (tags.contains("RTP-Info"))
     {
         gotRTP = true;
@@ -1428,7 +1429,7 @@ void MythRAOPConnection::ProcessRequest(const QStringList &header,
         if (gotRTP)
         {
             m_nextSequence  = RTPseq;
-            m_nextTimestamp = framesToMs(RTPtimestamp);
+            m_nextTimestamp = framesToMs(extendTimestamp(RTPtimestamp));
         }
 
         // Report the audio card latency, in frames
@@ -1443,13 +1444,13 @@ void MythRAOPConnection::ProcessRequest(const QStringList &header,
         if (gotRTP)
         {
             m_nextSequence     = RTPseq;
-            m_nextTimestamp    = framesToMs(RTPtimestamp);
+            m_nextTimestamp    = framesToMs(extendTimestamp(RTPtimestamp));
             m_currentTimestamp = m_nextTimestamp - m_bufferLength;
         }
         // determine RTP timestamp of last sample played
         std::chrono::milliseconds timestamp = m_audioStarted && m_audio ?
             m_audio->GetAudiotime() : m_lastTimestamp;
-        *m_textStream << "RTP-Info: rtptime=" << QString::number(MsToFrame(timestamp))
+        *m_textStream << "RTP-Info: rtptime=" << QString::number(static_cast<uint32_t>(MsToFrame(timestamp)))
                       << "\r\n";
         m_streamingStarted = false;
         ResetAudio();
@@ -1690,6 +1691,20 @@ QString MythRAOPConnection::stringFromSeconds(int timeInSeconds)
 std::chrono::milliseconds MythRAOPConnection::framesToMs(uint64_t frames) const
 {
     return std::chrono::milliseconds((frames * 1000ULL) / m_frameRate);
+}
+
+/**
+ * extendTimestamp:
+ * Description: Convert a 32-bit RTP timestamp to a 64-bit frame number that
+ * doesn't wrap. RTP timestamps start at an arbitrary value and wrap every 27
+ * hours at 44.1kHz, so this can happen at any point in a session.
+ */
+uint64_t MythRAOPConnection::extendTimestamp(uint32_t timestamp)
+{
+    // The signed difference is correct on either side of a wrap
+    auto delta = static_cast<int32_t>(timestamp - static_cast<uint32_t>(m_lastFrame));
+    m_lastFrame += delta;
+    return m_lastFrame;
 }
 
 uint64_t MythRAOPConnection::MsToFrame(std::chrono::milliseconds millis) const

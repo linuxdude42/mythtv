@@ -103,7 +103,7 @@ class MTV_PUBLIC MythRAOPConnection : public QObject
 
     // incoming data packet
     static bool GetPacketType(const QByteArray &buf, uint8_t &type,
-                          uint16_t &seq, uint64_t &timestamp);
+                          uint16_t &seq, uint32_t &timestamp);
 
     // utility functions
     std::chrono::milliseconds AudioCardLatency(void);
@@ -111,6 +111,7 @@ class MTV_PUBLIC MythRAOPConnection : public QObject
     static QString     stringFromSeconds(int timeInSeconds);
     std::chrono::milliseconds framesToMs(uint64_t frames) const;
     uint64_t MsToFrame(std::chrono::milliseconds millis) const;
+    uint64_t extendTimestamp(uint32_t timestamp);
 
     // notification functions
     void        SendNotification(bool update = false);
@@ -191,6 +192,9 @@ class MTV_PUBLIC MythRAOPConnection : public QObject
     // packet index, increase after each resend packet request
     uint16_t        m_seqNum              {0};
     // audio/packet sync
+    // Last RTP timestamp seen, extended to 64 bits. Starts high enough that
+    // it can't go below zero.
+    uint64_t        m_lastFrame           {1ULL << 32};
     uint16_t        m_lastSequence        {0};
     std::chrono::milliseconds  m_lastTimestamp       {0ms};
     std::chrono::milliseconds  m_currentTimestamp    {0ms};
