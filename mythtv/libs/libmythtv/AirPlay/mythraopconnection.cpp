@@ -71,6 +71,18 @@ static constexpr std::chrono::milliseconds REALIGN_INTERVAL { 10s };
 // Number of measurements over which to average the playback error. There are
 // about 125 per second.
 static constexpr double SYNC_ERROR_SAMPLES { 64.0 };
+// Start correcting drift when the error is larger than this many ms, and
+// stop when it is smaller than this.
+static constexpr double DRIFT_START { 10.0 };
+static constexpr double DRIFT_STOP  { 2.0 };
+// Correct every packet when the error is larger than this many ms, otherwise
+// one packet in DRIFT_SLOW_PACKETS. That is about 350ppm, which is more than
+// the difference between any two reasonable clocks.
+static constexpr double DRIFT_FAST  { 50.0 };
+static constexpr int DRIFT_SLOW_PACKETS { 8 };
+// How long to wait after starting or adjusting playback for the measured
+// error to settle.
+static constexpr std::chrono::milliseconds DRIFT_SETTLE { 3s };
 
 // All timing is relative, so use a clock that never jumps when the
 // system time is adjusted.
@@ -873,12 +885,17 @@ void MythRAOPConnection::ProcessAudio()
         }
         m_lastSequence = frames.seq + 1;
 
-        for (const auto & data : std::as_const(*frames.data))
+        int correction = DriftCorrection();
+        for (auto & data : *frames.data)
         {
+            if (correction != 0)
+            {
+                AdjustFrames(data, correction);
+                correction = 0;
+            }
             m_audio->AddData((char *)data.data, data.length, timestamp, data.frames);
-            timestamp += m_audio->LengthLastData();
         }
-        m_lastTimestamp = timestamp;
+        m_lastTimestamp = timestamp + framesToMs(m_framesPerPacket);
     }
 
     ExpireAudio(expire);
@@ -931,6 +948,66 @@ void MythRAOPConnection::CheckSync(std::chrono::milliseconds target)
     }
     m_realign = error;
     m_alignTime = clockNow<std::chrono::milliseconds>();
+}
+
+/**
+ * DriftCorrection:
+ * The client's clock and the sound card's clock never run at exactly the same
+ * rate. Decide whether the next packet needs to be changed to compensate.
+ * \returns The number of frames to add to the packet: -1, 0 or 1.
+ */
+int MythRAOPConnection::DriftCorrection(void)
+{
+    double error = std::abs(m_syncError);
+    if (error < (m_correctingDrift ? DRIFT_STOP : DRIFT_START) ||
+        clockNow<std::chrono::milliseconds>() - m_alignTime < DRIFT_SETTLE)
+    {
+        m_correctingDrift = false;
+        return 0;
+    }
+
+    m_correctingDrift = true;
+    m_driftPackets++;
+    if (error < DRIFT_FAST && m_driftPackets < DRIFT_SLOW_PACKETS)
+        return 0;
+    m_driftPackets = 0;
+    return m_syncError > 0 ? 1 : -1;
+}
+
+/**
+ * AdjustFrames:
+ * Add or remove one frame in the middle of a block of 16-bit audio. The
+ * frame at that point is the average of its neighbors to hide the join.
+ * \param data       The audio to change.
+ * \param correction 1 to add a frame, or -1 to remove one.
+ */
+void MythRAOPConnection::AdjustFrames(AudioData &data, int correction) const
+{
+    int frame_size = m_channels * static_cast<int>(sizeof(int16_t));
+    if (data.frames < 4 || data.length != data.frames * frame_size ||
+        data.length + frame_size > AudioOutput::kMaxSizeBuffer)
+        return;
+
+    auto *samples = reinterpret_cast<int16_t *>(data.data);
+    auto *middle  = samples + (static_cast<ptrdiff_t>(data.frames / 2) * m_channels);
+    auto *end     = samples + (static_cast<ptrdiff_t>(data.frames) * m_channels);
+
+    if (correction > 0)
+    {
+        // The buffer is always allocated with room for kMaxSizeBuffer bytes
+        std::copy_backward(middle, end, end + m_channels);
+        for (int i = 0; i < m_channels; i++)
+            middle[i] = (middle[i - m_channels] + middle[i + m_channels]) / 2;
+    }
+    else
+    {
+        for (int i = 0; i < m_channels; i++)
+            middle[i] = (middle[i] + middle[i + m_channels]) / 2;
+        std::copy(middle + (2 * static_cast<ptrdiff_t>(m_channels)), end,
+                  middle + m_channels);
+    }
+    data.frames += correction;
+    data.length += correction * frame_size;
 }
 
 /**

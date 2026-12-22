@@ -85,6 +85,8 @@ class MTV_PUBLIC MythRAOPConnection : public QObject
     int      ExpireAudio(std::chrono::milliseconds timestamp);
     void     ResetAudio(void);
     void     CheckSync(std::chrono::milliseconds target);
+    int      DriftCorrection(void);
+    void     AdjustFrames(AudioData &data, int correction) const;
     void     AddSilence(std::chrono::milliseconds timestamp, int64_t frames);
     void     ProcessRequest(const QStringList &header,
                             const QByteArray &content);
@@ -214,6 +216,8 @@ class MTV_PUBLIC MythRAOPConnection : public QObject
     bool            m_haveSync            {false};
     std::chrono::milliseconds  m_cardLatency         {-1ms};
     double          m_syncError           {0.0}; // in ms, averaged
+    bool            m_correctingDrift     {false};
+    int             m_driftPackets        {0};
     std::chrono::milliseconds  m_realign             {0ms};
     std::chrono::milliseconds  m_alignTime           {0ms};
     bool            m_audioStarted        {false};
