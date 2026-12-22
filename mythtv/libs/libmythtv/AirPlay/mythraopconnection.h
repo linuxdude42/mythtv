@@ -43,6 +43,12 @@ struct AudioPacket
     QList<AudioData> *data;
 };
 
+struct ClockSample
+{
+    std::chrono::milliseconds latency; // one way network latency
+    std::chrono::milliseconds skew;    // client clock - our clock
+};
+
 class MTV_PUBLIC MythRAOPConnection : public QObject
 {
     Q_OBJECT
@@ -212,6 +218,8 @@ class MTV_PUBLIC MythRAOPConnection : public QObject
     // be huge (~50 years)and meaningless as Apple products seem to
     // only send uptimes, not wall times.
     std::chrono::milliseconds  m_clockSkew           {0ms};
+    QList<ClockSample>         m_clockSamples;
+    QTimer                    *m_timeRequestTimer    {nullptr};
 
     // audio retry timer
     QTimer         *m_audioTimer          {nullptr};

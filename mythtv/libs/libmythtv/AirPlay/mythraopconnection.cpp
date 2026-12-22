@@ -32,6 +32,7 @@
 #define LOC QString("RAOP Conn: ")
 static constexpr size_t MAX_PACKET_SIZE { 2048 };
 static constexpr size_t SYNC_PACKET_SIZE { 20 };
+static constexpr size_t TIMING_PACKET_SIZE { 32 };
 
 EVP_PKEY *MythRAOPConnection::g_devPrivKey = nullptr;
 QString MythRAOPConnection::g_rsaLastError;
@@ -52,6 +53,10 @@ static constexpr std::chrono::milliseconds AUDIOCARD_BUFFER { 500ms };
 // ideally 20ms, but according to documentation
 // anything lower than 50ms on windows, isn't reliable
 static constexpr std::chrono::milliseconds AUDIO_BUFFER { 100ms };
+// How often to ask the client for its clock
+static constexpr std::chrono::milliseconds TIME_REQUEST_INTERVAL { 3s };
+// How many clock measurements to choose from
+static constexpr size_t MAX_CLOCK_SAMPLES { 8 };
 
 // All timing is relative, so use a clock that never jumps when the
 // system time is adjusted.
@@ -172,6 +177,13 @@ void MythRAOPConnection::CleanUp(void)
         m_dequeueAudioTimer = nullptr;
     }
 
+    if (m_timeRequestTimer)
+    {
+        m_timeRequestTimer->stop();
+        delete m_timeRequestTimer;
+        m_timeRequestTimer = nullptr;
+    }
+
     if (m_clientTimingSocket)
     {
         m_clientTimingSocket->disconnect();
@@ -258,6 +270,9 @@ bool MythRAOPConnection::Init(void)
     m_dequeueAudioTimer = new QTimer();
     connect(m_dequeueAudioTimer, &QTimer::timeout, this, &MythRAOPConnection::ProcessAudio);
 
+    m_timeRequestTimer = new QTimer();
+    connect(m_timeRequestTimer, &QTimer::timeout, this, &MythRAOPConnection::SendTimeRequest);
+
     return true;
 }
 
@@ -268,8 +283,11 @@ bool MythRAOPConnection::Init(void)
 void MythRAOPConnection::udpDataReady(QByteArray buf, const QHostAddress& /*peer*/,
                                       quint16 /*port*/)
 {
-    // restart the idle timer
-    if (m_watchdogTimer)
+    // restart the idle timer. Don't count the replies to our own periodic
+    // timing requests as activity.
+    bool isTiming = buf.size() > 1 &&
+        (static_cast<uint8_t>(buf[1]) & ~0x80) == TIMING_RESPONSE;
+    if (m_watchdogTimer && !isTiming)
         m_watchdogTimer->start(10s);
 
     if (!m_audio || !m_codec || !m_codecContext)
@@ -525,7 +543,7 @@ void MythRAOPConnection::ExpireResendRequests(std::chrono::milliseconds timestam
  */
 void MythRAOPConnection::SendTimeRequest(void)
 {
-    if (!m_clientControlSocket) // should never happen
+    if (!m_clientTimingSocket) // should never happen
         return;
 
     uint32_t ntpSec {0};
@@ -555,12 +573,16 @@ void MythRAOPConnection::SendTimeRequest(void)
 
 /**
  * ProcessTimeResponse:
- * Calculate the network latency, we do not use the reference time send by itunes
- * instead we measure the time lapsed between the request and the response
- * the latency is calculated in ms
+ * Calculate the network latency, and the offset between the client's clock
+ * and ours. The latency is half the time elapsed between the request and the
+ * response. Any delay in the network makes the offset less accurate, so use
+ * the recent response that had the shortest round trip.
  */
 void MythRAOPConnection::ProcessTimeResponse(const QByteArray &buf)
 {
+    if (static_cast<size_t>(buf.size()) < TIMING_PACKET_SIZE)
+        return;
+
     const char *req = buf.constData();
 
     uint32_t ntpSec   = qFromBigEndian(*(uint32_t *)(req + 8));
@@ -571,9 +593,9 @@ void MythRAOPConnection::ProcessTimeResponse(const QByteArray &buf)
         .arg(ntpSec,8,16,QChar('0')).arg(ntpTicks,8,16,QChar('0')));
     // network latency equal time difference in ms between request and response
     // divide by two for approximate time of one way trip
-    m_networkLatency = (time2 - time1) / 2;
-    LOG(VB_AUDIO, LOG_DEBUG, LOC + QString("Network Latency: %1ms")
-        .arg(m_networkLatency.count()));
+    auto latency = (time2 - time1) / 2;
+    if (latency < 0ms)
+        return;
 
     // now calculate the time difference between the client and us.
     // this is NTP time, where sec is in seconds, and ticks is in 1/2^32s
@@ -587,7 +609,20 @@ void MythRAOPConnection::ProcessTimeResponse(const QByteArray &buf)
 
     // This value is typically huge (~50 years) and meaningless as
     // Apple products send uptime, not wall time.
-    m_clockSkew     = master - time2;
+    // The response was sent one network latency ago.
+    m_clockSamples.append({ .latency=latency, .skew=master - (time2 - latency) });
+    if (static_cast<size_t>(m_clockSamples.size()) > MAX_CLOCK_SAMPLES)
+        m_clockSamples.removeFirst();
+
+    auto best = std::min_element(m_clockSamples.cbegin(), m_clockSamples.cend(),
+                                 [](const ClockSample &a, const ClockSample &b)
+                                     { return a.latency < b.latency; });
+    m_networkLatency = best->latency;
+    m_clockSkew      = best->skew;
+    LOG(VB_PLAYBACK, LOG_DEBUG, LOC +
+        QString("Network latency: %1ms (this packet %2ms) clock skew: %3ms")
+        .arg(m_networkLatency.count()).arg(latency.count())
+        .arg(m_clockSkew.count()));
 }
 
 
@@ -1415,8 +1450,11 @@ void MythRAOPConnection::ProcessRequest(const QStringList &header,
             *m_textStream << "Session: 1\r\n";
             *m_textStream << "Audio-Jack-Status: connected\r\n";
 
-            // Ask for master clock value to determine time skew and average network latency
+            // Ask for master clock value to determine time skew and network
+            // latency, and keep asking as the clocks will drift apart.
+            m_clockSamples.clear();
             SendTimeRequest();
+            m_timeRequestTimer->start(TIME_REQUEST_INTERVAL);
         }
         else
         {
