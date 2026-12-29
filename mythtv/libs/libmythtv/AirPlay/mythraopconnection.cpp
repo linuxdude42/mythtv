@@ -1790,6 +1790,20 @@ void MythRAOPConnection::ProcessRequest(const QStringList &header,
             gCoreContext->WantingPlayback(parent());
             m_playbackStarted = true;
 
+            // A reused RTSP connection is a new stream, not an extension of
+            // its previous RTP or device-clock epoch.
+            ResetAudio();
+            m_streamingStarted = false;
+            m_haveNextSequence = false;
+            m_haveMinFrame = false;
+            m_haveSync = m_haveRealSync = m_haveRemoteSync = false;
+            m_haveRtpFrame = false;
+            m_lastFrame = 1LL << 32;
+            m_lastSubmittedFrame = 0;
+            m_bufferFrames = 0;
+            m_driftRate = 0.0;
+            m_cardLatency = -1ms;
+
             int control_port = 0;
             int timing_port = 0;
             QString data = tags["Transport"];
