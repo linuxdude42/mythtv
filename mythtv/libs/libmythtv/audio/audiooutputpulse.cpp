@@ -24,6 +24,7 @@
 
 // C++ headers
 #include <algorithm>
+#include <limits>
 
 #include "libmythbase/mythcorecontext.h"
 #include "libmythbase/mythlogging.h"
@@ -165,6 +166,9 @@ bool AudioOutputPulseAudio::OpenDevice()
                              .arg(PULSE_MAX_CHANNELS).arg(m_channels));
         return false;
     }
+
+    m_accurateLatency = gCoreContext->GetBoolSetting("PulseAccurateLatency", false);
+    m_lastLatencyTime = {};
 
     m_sampleSpec.rate = m_sampleRate;
     m_sampleSpec.channels = m_volumeControl.channels = m_channels;
@@ -368,35 +372,59 @@ void AudioOutputPulseAudio::WriteAudio(uchar *aubuf, int size)
 
 int AudioOutputPulseAudio::GetBufferedOnSoundcard(void) const
 {
-    pa_usec_t latency = 0;
-    size_t buffered = 0;
-
-    if (!m_pcontext || pa_context_get_state(m_pcontext) != PA_CONTEXT_READY)
+    if (!m_mainloop)
         return 0;
-
-    if (!m_pstream || pa_stream_get_state(m_pstream) != PA_STREAM_READY)
-        return 0;
-
-    const pa_buffer_attr *buf_attr =  pa_stream_get_buffer_attr(m_pstream);
-    size_t bfree = pa_stream_writable_size(m_pstream);
-    buffered = buf_attr->tlength - bfree;
 
     pa_threaded_mainloop_lock(m_mainloop);
-
-    while (pa_stream_get_latency(m_pstream, &latency, nullptr) < 0)
+    if (!m_pcontext || pa_context_get_state(m_pcontext) != PA_CONTEXT_READY ||
+        !m_pstream || pa_stream_get_state(m_pstream) != PA_STREAM_READY)
     {
-        if (pa_context_errno(m_pcontext) != PA_ERR_NODATA)
-        {
-            latency = 0;
-            break;
-        }
-        pa_threaded_mainloop_wait(m_mainloop);
+        m_lastLatencyTime = {};
+        pa_threaded_mainloop_unlock(m_mainloop);
+        return 0;
+    }
+
+    // This is an estimate of the server buffer only. It is also a useful
+    // fallback when the timing information is temporarily unavailable.
+    size_t buffered = 0;
+    const pa_buffer_attr *buf_attr =  pa_stream_get_buffer_attr(m_pstream);
+    size_t bfree = pa_stream_writable_size(m_pstream);
+    if (buf_attr && buf_attr->tlength != UINT32_MAX &&
+        bfree != static_cast<size_t>(-1) && bfree < buf_attr->tlength)
+        buffered = buf_attr->tlength - bfree;
+
+    pa_usec_t latency = 0;
+    auto now = std::chrono::steady_clock::now();
+    bool valid = pa_stream_get_latency(m_pstream, &latency, nullptr) >= 0;
+    if (valid)
+    {
+        m_lastLatency = latency;
+        m_lastLatencyTime = now;
+    }
+    else if (m_lastLatencyTime != std::chrono::steady_clock::time_point{} &&
+             now - m_lastLatencyTime <= 250ms)
+    {
+        auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
+            now - m_lastLatencyTime).count();
+        latency = m_lastLatency - std::min(m_lastLatency, static_cast<pa_usec_t>(elapsed));
+        // This doesn't include anything written since then.
+        latency = std::max(latency, pa_bytes_to_usec(buffered, &m_sampleSpec));
+        valid = true;
+    }
+
+    // Never wait for timing information in the audio output or RAOP event
+    // thread. Preserve the existing setting's semantics when timing is valid;
+    // without a timing sample count the server buffer once as a fallback.
+    size_t bytes = buffered;
+    if (valid)
+    {
+        bytes = pa_usec_to_bytes(latency, &m_sampleSpec);
+        if (!m_accurateLatency)
+            bytes += buffered;
     }
 
     pa_threaded_mainloop_unlock(m_mainloop);
-
-    return (latency * m_sampleRate *
-            m_outputBytesPerFrame / 1000000) + buffered;
+    return static_cast<int>(std::min<size_t>(bytes, std::numeric_limits<int>::max()));
 }
 
 int AudioOutputPulseAudio::GetVolumeChannel(int channel) const
