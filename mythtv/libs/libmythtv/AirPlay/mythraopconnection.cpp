@@ -70,6 +70,10 @@ static constexpr std::chrono::milliseconds MAX_SYNC_FUTURE { 5ms };
 // Bound both queued PCM and the largest plausible sender latency.
 static constexpr std::chrono::seconds MAX_QUEUE_TIME { 10s };
 static constexpr qsizetype MAX_QUEUE_PACKETS { 2048 };
+static constexpr uint16_t MAX_RESEND_PACKETS { 512 };
+static constexpr qsizetype MAX_RESEND_REQUESTS { 1024 };
+static constexpr std::chrono::milliseconds RESEND_INTERVAL { 100ms };
+static constexpr int MAX_RESEND_ATTEMPTS { 4 };
 // How much audio to queue while waiting for the first SYNC packet. This is
 // the normal latency of an AirPlay stream.
 static constexpr std::chrono::milliseconds MAX_SYNC_WAIT { 2s };
@@ -427,32 +431,11 @@ void MythRAOPConnection::udpDataReady(QByteArray buf, const QHostAddress& peer,
     {
         if (missed > 0)
             SendResendRequest(timestamp, seq - missed, seq);
-        else if (missed < 0)
-            m_resends.remove(seq); // out of order, not lost
-
         m_streamingStarted = true;
     }
 
     if (!m_streamingStarted)
         return;
-
-    // resent packet
-    if (isResend)
-    {
-        if (m_resends.contains(seq))
-        {
-            LOG(VB_PLAYBACK, LOG_DEBUG, LOC +
-                QString("Received required resend %1 (with ts:%2 last:%3)")
-                .arg(seq).arg(rtptime).arg(m_nextSequence));
-            m_resends.remove(seq);
-        }
-        else
-        {
-            LOG(VB_PLAYBACK, LOG_WARNING, LOC +
-                QString("Received unexpected resent packet %1")
-                .arg(seq));
-        }
-    }
 
     // Check that the audio packet is valid, do so by decoding it. If an error
     // occurs, ask to resend it
@@ -460,10 +443,14 @@ void MythRAOPConnection::udpDataReady(QByteArray buf, const QHostAddress& peer,
     if (!decodeAudioPacket(type, buf, frames.samples))
     {
         LOG(VB_PLAYBACK, LOG_ERR, LOC + "Error decoding audio");
-        SendResendRequest(timestamp, seq, seq+1);
+        // The request API takes the timestamp of the packet following
+        // the gap. Keep any existing pending request and its retry count.
+        SendResendRequest(timestamp + m_framesPerPacket, seq, seq+1);
+        m_dequeueAudioTimer->start(AUDIO_BUFFER);
         return;
     }
-    m_audioQueue.insert(timestamp, std::move(frames));
+    m_resends.remove(seq);
+    m_audioQueue[timestamp] = std::move(frames);
     ProcessAudio();
 }
 
@@ -592,64 +579,90 @@ void MythRAOPConnection::ProcessSync(const QByteArray &buf)
 }
 
 /**
- * SendResendRequest:
- * Request RAOP client to resend missed RTP packets
+ * Track missing sequence numbers and estimated source-frame positions.
+ * The timestamp is that of the first packet after the gap.
  */
 void MythRAOPConnection::SendResendRequest(int64_t timestamp,
                                            uint16_t expected, uint16_t got)
 {
-    if (!m_clientControlSocket)
+    auto missed = static_cast<uint16_t>(got - expected);
+    if (missed == 0 || missed > INT16_MAX)
         return;
+    // A discontinuity is not a request to retransmit the entire stream.
+    missed = std::min(missed, MAX_RESEND_PACKETS);
+    expected = got - missed;
 
-    int16_t missed = (got < expected) ?
-                (int16_t)(((int32_t)got + UINT16_MAX + 1) - expected) :
-                got - expected;
-
-    LOG(VB_PLAYBACK, LOG_INFO, LOC +
-        QString("Missed %1 packet(s): expected %2 got %3 ts:%4")
-        .arg(missed).arg(expected).arg(got).arg(timestamp));
-
-    std::array<uint8_t,8> req { 0x80, RANGE_RESEND | 0x80};
-    *(uint16_t *)(&req[2]) = qToBigEndian(m_seqNum++);
-    *(uint16_t *)(&req[4]) = qToBigEndian(expected);   // missed seqnum
-    *(uint16_t *)(&req[6]) = qToBigEndian(missed);     // count
-
-    if (m_clientControlSocket->writeDatagram((char *)req.data(), req.size(),
-                                             m_peerAddress, m_clientControlPort)
-        == (qint64)req.size())
+    for (uint16_t i = 0; i < missed; ++i)
     {
-        for (uint16_t count = 0; count < missed; count++)
-        {
-            LOG(VB_PLAYBACK, LOG_INFO, LOC + QString("Sent resend for %1")
-                .arg(expected + count));
-            m_resends.insert(expected + count, timestamp);
-        }
+        if (m_resends.size() >= MAX_RESEND_REQUESTS)
+            break;
+        auto sequence = static_cast<uint16_t>(expected + i);
+        auto frame = timestamp - (static_cast<int64_t>(missed - i) * m_framesPerPacket);
+        if ((m_haveMinFrame && frame < m_minFrame) ||
+            (m_audioStarted && frame < m_lastSubmittedFrame))
+            continue;
+        if (!m_resends.contains(sequence))
+            m_resends.insert(sequence, { .frame=frame });
     }
-    else
-    {
-        LOG(VB_PLAYBACK, LOG_ERR, LOC + "Failed to send resend request.");
-    }
+    RetryResendRequests();
 }
 
-/**
- * ExpireResendRequests:
- * Expire resend requests that are older than timestamp. Those requests are
- * expired when audio with older timestamp has already been played
- */
-void MythRAOPConnection::ExpireResendRequests(int64_t timestamp)
+void MythRAOPConnection::TransmitResendRequest(uint16_t first, uint16_t count)
 {
-    if (m_resends.isEmpty())
+    if (!m_clientControlSocket)
         return;
+    std::array<uint8_t,8> req { 0x80, RANGE_RESEND | 0x80};
+    qToBigEndian<uint16_t>(m_seqNum++, req.data() + 2);
+    qToBigEndian<uint16_t>(first, req.data() + 4);
+    qToBigEndian<uint16_t>(count, req.data() + 6);
+    if (m_clientControlSocket->writeDatagram(reinterpret_cast<const char *>(req.data()),
+                                             req.size(), m_peerAddress, m_clientControlPort) !=
+        static_cast<qint64>(req.size()))
+        LOG(VB_PLAYBACK, LOG_DEBUG, LOC + "Failed to send resend request");
+}
 
-    if (!m_streamingStarted)
+void MythRAOPConnection::RetryResendRequests(void)
+{
+    if (m_resends.isEmpty() || !m_clientControlSocket)
         return;
-    m_resends.removeIf( [timestamp](auto it) {
-        if (it.value() >= timestamp)
-            return false;
-        LOG(VB_PLAYBACK, LOG_WARNING, LOC +
-            QString("Never received resend packet %1").arg(it.key()));
-        return true;
-    } );
+    auto now = clockNow<std::chrono::microseconds>();
+
+    // A retransmission must still be useful. Once the output ring contains
+    // later audio, a missing packet can no longer be inserted into it.
+    m_resends.removeIf([this, now](auto it) {
+        auto frame = it.value().frame;
+        return (m_haveMinFrame && frame < m_minFrame) ||
+               (m_audioStarted && frame < m_lastSubmittedFrame) ||
+               (m_haveSync && frame + m_framesPerPacket <= targetFrame(now));
+    });
+
+    // Coalesce adjacent sequence numbers; split at rollover rather than
+    // requesting a large unsigned range. Count failed sends as attempts too.
+    auto ready = [now](const ResendRequest &request) {
+        return request.attempts < MAX_RESEND_ATTEMPTS &&
+               (request.attempts == 0 || now - request.lastRequest >= RESEND_INTERVAL);
+    };
+    auto it = m_resends.begin();
+    while (it != m_resends.end())
+    {
+        if (!ready(it.value()))
+        {
+            ++it;
+            continue;
+        }
+        uint16_t first = it.key();
+        uint16_t count = 0;
+        while (it != m_resends.end() &&
+               static_cast<unsigned>(it.key()) == static_cast<unsigned>(first) + count &&
+               count < MAX_RESEND_PACKETS && ready(it.value()))
+        {
+            it.value().lastRequest = now;
+            ++it.value().attempts;
+            ++count;
+            ++it;
+        }
+        TransmitResendRequest(first, count);
+    }
 }
 
 /**
@@ -1008,8 +1021,9 @@ void MythRAOPConnection::ProcessAudio()
     if (!m_streamingStarted || !m_audio)
         return;
 
-    // Keep retrying due audio when incoming traffic stops.
+    // Keep retrying due audio and missing packets when incoming traffic stops.
     m_dequeueAudioTimer->start(AUDIO_BUFFER);
+    RetryResendRequests();
 
     auto now = clockNow<std::chrono::microseconds>();
     auto deviceLatency = std::clamp(m_cardLatency, 0ms, AUDIOCARD_BUFFER);
@@ -1170,8 +1184,8 @@ void MythRAOPConnection::ProcessAudio()
         m_resends.remove(packet.seq);
         m_audioQueue.remove(timestamp);
     }
-    if (m_audioStarted)
-        ExpireResendRequests(m_lastSubmittedFrame);
+    // Remove any remaining requests which became useless during submission.
+    RetryResendRequests();
 }
 
 /**

@@ -34,8 +34,15 @@ using RawHash = QHash<QString,QString>;
 
 struct AudioPacket
 {
-    uint16_t             seq;
+    uint16_t             seq {0};
     std::vector<int16_t> samples; // interleaved signed 16-bit PCM
+};
+
+struct ResendRequest
+{
+    int64_t frame;
+    std::chrono::microseconds lastRequest {0us};
+    int attempts {0};
 };
 
 struct ClockSample
@@ -75,7 +82,8 @@ class MTV_PUBLIC MythRAOPConnection : public QObject
     void     ProcessSync(const QByteArray &buf);
     void     SendResendRequest(int64_t timestamp,
                                uint16_t expected, uint16_t got);
-    void     ExpireResendRequests(int64_t timestamp);
+    void     RetryResendRequests(void);
+    void     TransmitResendRequest(uint16_t first, uint16_t count);
     bool     decodeAudioPacket(uint8_t type, const QByteArray &buf,
                                std::vector<int16_t> &samples);
     void     ResetAudio(void);
@@ -144,7 +152,7 @@ class MTV_PUBLIC MythRAOPConnection : public QObject
     QList<QTcpSocket *> m_eventClients;
 
     // incoming audio
-    QMap<uint16_t,int64_t> m_resends;
+    QMap<uint16_t,ResendRequest> m_resends;
     // crypto
     QByteArray      m_aesIV;
     static EVP_PKEY      *g_devPrivKey;
