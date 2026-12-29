@@ -31,6 +31,9 @@
 
 #define LOC QString("RAOP Conn: ")
 static constexpr size_t MAX_PACKET_SIZE { 2048 };
+// The decoder may read past the end of the data
+static constexpr size_t MAX_PAYLOAD_SIZE { MAX_PACKET_SIZE - AV_INPUT_BUFFER_PADDING_SIZE };
+static constexpr size_t SYNC_PACKET_SIZE { 20 };
 
 EVP_PKEY *MythRAOPConnection::g_devPrivKey = nullptr;
 QString MythRAOPConnection::g_rsaLastError;
@@ -255,9 +258,18 @@ bool MythRAOPConnection::Init(void)
  * Socket incoming data signal handler
  * use for audio, control and timing socket
  */
-void MythRAOPConnection::udpDataReady(QByteArray buf, const QHostAddress& /*peer*/,
+void MythRAOPConnection::udpDataReady(QByteArray buf, const QHostAddress& peer,
                                       quint16 /*port*/)
 {
+    if (m_peerAddress.isNull() || !peer.isEqual(m_peerAddress))
+        return;
+
+    if (buf.isEmpty())
+    {
+        LOG(VB_PLAYBACK, LOG_DEBUG, LOC + "Ignoring empty UDP datagram");
+        return;
+    }
+
     // restart the idle timer
     if (m_watchdogTimer)
         m_watchdogTimer->start(10s);
@@ -368,6 +380,9 @@ void MythRAOPConnection::udpDataReady(QByteArray buf, const QHostAddress& /*peer
 
 void MythRAOPConnection::ProcessSync(const QByteArray &buf)
 {
+    if (static_cast<size_t>(buf.size()) < SYNC_PACKET_SIZE)
+        return;
+
     bool    first       = (uint8_t)buf[0] == 0x90; // First sync is 0x90,0x54
     const char *req     = buf.constData();
     uint64_t current_ts = qFromBigEndian(*(uint32_t *)(req + 4));
@@ -612,6 +627,9 @@ bool MythRAOPConnection::GetPacketType(const QByteArray &buf, uint8_t &type,
                                        uint16_t &seq, uint64_t &timestamp)
 {
     // All RAOP packets start with | 0x80/0x90 (first sync) | PACKET_TYPE |
+    if (buf.size() < 2)
+        return false;
+
     if ((uint8_t)buf[0] != 0x80 && (uint8_t)buf[0] != 0x90)
     {
         return false;
@@ -631,13 +649,17 @@ bool MythRAOPConnection::GetPacketType(const QByteArray &buf, uint8_t &type,
     if (type != AUDIO_DATA && type != FIRSTAUDIO_DATA && type != AUDIO_RESEND)
         return true;
 
+    // Audio packets have a 12-byte RTP header; resend packets add four bytes.
+    if (buf.size() < (type == AUDIO_RESEND ? 16 : 12))
+        return false;
+
     const char *ptr = buf.constData();
     if (type == AUDIO_RESEND)
     {
         ptr += 4;
     }
-    seq  = qFromBigEndian(*(uint16_t *)(ptr + 2));
-    timestamp = qFromBigEndian(*(uint32_t *)(ptr + 4));
+    seq = qFromBigEndian<uint16_t>(ptr + 2);
+    timestamp = qFromBigEndian<uint32_t>(ptr + 4);
     return true;
 }
 
@@ -656,7 +678,7 @@ uint32_t MythRAOPConnection::decodeAudioPacket(uint8_t type,
     }
     data_in += 12;
     len     -= 12;
-    if (len < 16)
+    if (len < 16 || static_cast<size_t>(len) > MAX_PAYLOAD_SIZE)
         return -1;
 
     int aeslen = len & ~0xf;
