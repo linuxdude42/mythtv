@@ -1416,11 +1416,11 @@ void MythRAOPConnection::ProcessRequest(const QStringList &header,
             m_nextTimestamp = framesToMs(RTPtimestamp);
         }
 
-        // Calculate audio card latency
+        // Report the audio card latency, in frames
         if (m_cardLatency > 0ms)
         {
             *m_textStream << QString("Audio-Latency: %1\r\n")
-                .arg((m_cardLatency+m_networkLatency).count());
+                .arg(MsToFrame(m_cardLatency+m_networkLatency));
         }
     }
     else if (option == "FLUSH")
