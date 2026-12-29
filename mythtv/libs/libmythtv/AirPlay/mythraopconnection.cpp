@@ -69,6 +69,7 @@ static constexpr std::chrono::milliseconds MAX_SYNC_AGE { 2s };
 static constexpr std::chrono::milliseconds MAX_SYNC_FUTURE { 5ms };
 // Bound both queued PCM and the largest plausible sender latency.
 static constexpr std::chrono::seconds MAX_QUEUE_TIME { 10s };
+static constexpr qsizetype MAX_QUEUE_PACKETS { 2048 };
 // How much audio to queue while waiting for the first SYNC packet. This is
 // the normal latency of an AirPlay stream.
 static constexpr std::chrono::milliseconds MAX_SYNC_WAIT { 2s };
@@ -345,13 +346,6 @@ void MythRAOPConnection::udpDataReady(QByteArray buf, const QHostAddress& peer,
             return;
 
         case FIRSTAUDIO_DATA:
-            m_nextSequence      = seq;
-            // With iTunes we know what the first sequence is going to be.
-            // iOS device do not tell us before streaming start what the first
-            // packet is going to be.
-            m_streamingStarted = true;
-            break;
-
         case AUDIO_DATA:
         case AUDIO_RESEND:
             break;
@@ -369,22 +363,50 @@ void MythRAOPConnection::udpDataReady(QByteArray buf, const QHostAddress& peer,
     if (m_haveMinFrame && timestamp < m_minFrame)
         return;
 
-    if (m_haveSync && timestamp < m_syncFrame)
+    auto maxAhead = timeToFrames(MAX_QUEUE_TIME);
+    if ((m_haveSync && timestamp > targetFrame(clockNow<std::chrono::microseconds>()) + maxAhead) ||
+        (!m_haveSync && !m_audioQueue.isEmpty() &&
+         std::abs(timestamp - m_audioQueue.firstKey()) > maxAhead))
+        return;
+
+    bool isResend = type == AUDIO_RESEND;
+    // Negative if this packet is older than one already received.
+    auto missed = m_haveNextSequence ? static_cast<int16_t>(seq - m_nextSequence) : 0;
+    if (!isResend && (!m_haveNextSequence || missed >= 0))
+    {
+        m_nextSequence = seq + 1;
+        m_haveNextSequence = true;
+    }
+
+    // Once later audio has been sent to the sound card it's too late, even if
+    // that audio hasn't been heard yet.
+    if ((m_haveSync && timestamp < m_syncFrame) ||
+        (m_audioStarted && timestamp < m_lastSubmittedFrame))
     {
         LOG(VB_PLAYBACK, LOG_DEBUG, LOC +
             QString("Received packet %1 too late, ignoring")
             .arg(seq));
+        m_resends.remove(seq);
         return;
     }
+    if (m_audioQueue.contains(timestamp))
+    {
+        LOG(VB_PLAYBACK, LOG_DEBUG, LOC +
+            QString("Received duplicate packet %1, ignoring").arg(seq));
+        return;
+    }
+    if (m_audioQueue.size() >= MAX_QUEUE_PACKETS)
+        return;
     noteRtpFrame(timestamp);
 
     // regular data packet
-    if (type == AUDIO_DATA || type == FIRSTAUDIO_DATA)
+    if (!isResend)
     {
-        if (m_streamingStarted && seq != m_nextSequence)
-            SendResendRequest(timestamp, m_nextSequence, seq);
+        if (missed > 0)
+            SendResendRequest(timestamp, seq - missed, seq);
+        else if (missed < 0)
+            m_resends.remove(seq); // out of order, not lost
 
-        m_nextSequence     = seq + 1;
         m_streamingStarted = true;
     }
 
@@ -392,7 +414,7 @@ void MythRAOPConnection::udpDataReady(QByteArray buf, const QHostAddress& peer,
         return;
 
     // resent packet
-    if (type == AUDIO_RESEND)
+    if (isResend)
     {
         if (m_resends.contains(seq))
         {
@@ -502,6 +524,7 @@ void MythRAOPConnection::ProcessSync(const QByteArray &buf)
         LOG(VB_PLAYBACK, LOG_WARNING, LOC + "RTP discontinuity, resetting audio");
         ResetAudio();
         m_streamingStarted = false;
+        m_haveNextSequence = false;
         m_haveMinFrame = false;
         m_haveRtpFrame = false;
         m_rtpRate = 0.0;
@@ -1109,7 +1132,7 @@ void MythRAOPConnection::ResetAudio(void)
         m_audio->Reset();
     }
     m_audioQueue.clear();
-    ExpireResendRequests(INT64_MAX);
+    m_resends.clear();
     m_audioStarted = false;
 }
 
@@ -1220,23 +1243,23 @@ void MythRAOPConnection::ProcessRequest(const QStringList &header,
     QString option = header[0].left(header[0].indexOf(" "));
 
     // process RTP-info field
-    bool gotRTP = false;
+    bool gotRTPseq = false;
+    bool gotRTPtimestamp = false;
     uint16_t RTPseq = 0;
     uint32_t RTPtimestamp = 0;
     if (tags.contains("RTP-Info"))
     {
-        gotRTP = true;
         QString data = tags["RTP-Info"];
         QStringList items = data.split(";");
         for (const QString& item : std::as_const(items))
         {
             if (item.startsWith("seq"))
             {
-                RTPseq = item.mid(item.indexOf("=") + 1).trimmed().toUShort();
+                RTPseq = item.mid(item.indexOf("=") + 1).trimmed().toUShort(&gotRTPseq);
             }
             else if (item.startsWith("rtptime"))
             {
-                RTPtimestamp = item.mid(item.indexOf("=") + 1).trimmed().toUInt();
+                RTPtimestamp = item.mid(item.indexOf("=") + 1).trimmed().toUInt(&gotRTPtimestamp);
             }
         }
         LOG(VB_PLAYBACK, LOG_INFO, LOC + QString("RTP-Info: seq=%1 rtptime=%2")
@@ -1736,9 +1759,11 @@ void MythRAOPConnection::ProcessRequest(const QStringList &header,
     }
     else if (option == "RECORD")
     {
-        if (gotRTP)
+        m_haveNextSequence = gotRTPseq;
+        if (gotRTPseq)
+            m_nextSequence = RTPseq;
+        if (gotRTPtimestamp)
         {
-            m_nextSequence  = RTPseq;
             m_minFrame = extendTimestamp(RTPtimestamp);
             m_haveMinFrame = true;
             noteRtpFrame(m_minFrame);
@@ -1753,6 +1778,9 @@ void MythRAOPConnection::ProcessRequest(const QStringList &header,
     }
     else if (option == "FLUSH")
     {
+        m_haveNextSequence = gotRTPseq;
+        if (gotRTPseq)
+            m_nextSequence = RTPseq;
         // Report the old stream position before changing the wrap reference.
         int64_t timestamp = m_lastSubmittedFrame;
         if (m_audioStarted && m_audio)
@@ -1760,10 +1788,9 @@ void MythRAOPConnection::ProcessRequest(const QStringList &header,
         *m_textStream << "RTP-Info: rtptime=" << QString::number(static_cast<uint32_t>(timestamp))
                       << "\r\n";
 
-        m_haveMinFrame = gotRTP;
-        if (gotRTP)
+        m_haveMinFrame = gotRTPtimestamp;
+        if (gotRTPtimestamp)
         {
-            m_nextSequence = RTPseq;
             m_minFrame = extendTimestamp(RTPtimestamp);
             // A seek may legitimately move the RTP reference backwards.
             m_lastFrame = m_minFrame;
