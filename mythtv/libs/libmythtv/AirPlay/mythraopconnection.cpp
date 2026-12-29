@@ -308,9 +308,9 @@ void MythRAOPConnection::udpDataReady(QByteArray buf, const QHostAddress& peer,
 
     uint8_t  type = 0;
     uint16_t seq = 0;
-    uint64_t firstframe = 0;
+    uint32_t rtptime = 0;
 
-    if (!GetPacketType(buf, type, seq, firstframe))
+    if (!GetPacketType(buf, type, seq, rtptime))
     {
         LOG(VB_PLAYBACK, LOG_DEBUG, LOC +
             QString("Packet doesn't start with valid Rtp Header (0x%1)")
@@ -338,7 +338,6 @@ void MythRAOPConnection::udpDataReady(QByteArray buf, const QHostAddress& peer,
 
         case FIRSTAUDIO_DATA:
             m_nextSequence      = seq;
-            m_nextTimestamp     = framesToMs(firstframe);
             // With iTunes we know what the first sequence is going to be.
             // iOS device do not tell us before streaming start what the first
             // packet is going to be.
@@ -356,23 +355,24 @@ void MythRAOPConnection::udpDataReady(QByteArray buf, const QHostAddress& peer,
             return;
     }
 
-    auto timestamp = framesToMs(firstframe);
-    if (timestamp < m_currentTimestamp)
+    auto timestamp = extendTimestamp(rtptime);
+    if (timestamp < m_syncFrame)
     {
         LOG(VB_PLAYBACK, LOG_DEBUG, LOC +
             QString("Received packet %1 too late, ignoring")
             .arg(seq));
         return;
     }
+    noteRtpFrame(timestamp);
+
     // regular data packet
     if (type == AUDIO_DATA || type == FIRSTAUDIO_DATA)
     {
         if (m_streamingStarted && seq != m_nextSequence)
             SendResendRequest(timestamp, m_nextSequence, seq);
 
-        m_nextSequence      = seq + 1;
-        m_nextTimestamp     = timestamp;
-        m_streamingStarted  = true;
+        m_nextSequence     = seq + 1;
+        m_streamingStarted = true;
     }
 
     if (!m_streamingStarted)
@@ -385,7 +385,7 @@ void MythRAOPConnection::udpDataReady(QByteArray buf, const QHostAddress& peer,
         {
             LOG(VB_PLAYBACK, LOG_DEBUG, LOC +
                 QString("Received required resend %1 (with ts:%2 last:%3)")
-                .arg(seq).arg(firstframe).arg(m_nextSequence));
+                .arg(seq).arg(rtptime).arg(m_nextSequence));
             m_resends.remove(seq);
         }
         else
@@ -414,56 +414,45 @@ void MythRAOPConnection::ProcessSync(const QByteArray &buf)
     if (static_cast<size_t>(buf.size()) < SYNC_PACKET_SIZE)
         return;
 
-    bool    first       = (uint8_t)buf[0] == 0x90; // First sync is 0x90,0x54
-    const char *req     = buf.constData();
-    uint64_t current_ts = qFromBigEndian(*(uint32_t *)(req + 4));
-    uint64_t next_ts    = qFromBigEndian(*(uint32_t *)(req + 16));
+    const char *req = buf.constData();
+    uint32_t current = qFromBigEndian<uint32_t>(req + 4);
+    uint32_t next = qFromBigEndian<uint32_t>(req + 16);
+    // Subtract in the 32-bit RTP domain before extending the timestamps.
+    int64_t latency = static_cast<uint32_t>(next - current);
+    int64_t nextFrame = extendTimestamp(next);
 
-    m_currentTimestamp  = framesToMs(current_ts);
-    m_nextTimestamp     = framesToMs(next_ts);
-    m_bufferLength      = m_nextTimestamp - m_currentTimestamp;
+    noteRtpFrame(nextFrame);
+    m_syncFrame = nextFrame - latency;
+    m_bufferFrames = latency;
 
-    if (current_ts > m_progressStart)
+    if (static_cast<int32_t>(current - m_progressStart) > 0)
     {
-        m_progressCurrent = next_ts;
+        m_progressCurrent = next;
         SendNotification(true);
     }
 
-    LOG(VB_PLAYBACK, LOG_DEBUG, LOC + QString("Receiving %1SYNC packet")
-        .arg(first ? "first " : ""));
-
     m_timeLastSync = clockNow<std::chrono::microseconds>();
 
-    LOG(VB_PLAYBACK, LOG_DEBUG, LOC + QString("SYNC: cur:%1 next:%2 time:%3")
-        .arg(m_currentTimestamp.count()).arg(m_nextTimestamp.count())
-        .arg(m_timeLastSync.count()));
+    LOG(VB_PLAYBACK, LOG_DEBUG, LOC +
+        QString("SYNC cur:%1 next:%2 latency=%3 frames")
+        .arg(m_syncFrame).arg(nextFrame).arg(latency));
 
-    std::chrono::milliseconds delay = framesToMs((uint64_t)m_audioQueue.size() * m_framesPerPacket);
-    std::chrono::milliseconds audiots = m_audio->GetAudiotime();
-    std::chrono::milliseconds currentLatency = 0ms;
+    int64_t delay = m_audioQueue.size() * m_framesPerPacket;
+    int64_t currentLatency = 0;
 
     if (m_audioStarted)
-    {
-        currentLatency = audiots - m_currentTimestamp;
-    }
+        currentLatency = timeToFrames(m_audio->GetAudiotime()) - m_syncFrame;
 
-    LOG(VB_PLAYBACK, LOG_DEBUG, LOC +
-        QString("RAOP timestamps: about to play:%1 desired:%2 latency:%3")
-        .arg(audiots.count()).arg(m_currentTimestamp.count())
-        .arg(currentLatency.count()));
-
-    delay += m_audio->GetAudioBufferedTime();
+    delay += timeToFrames(m_audio->GetAudioBufferedTime());
     delay += currentLatency;
 
     LOG(VB_PLAYBACK, LOG_DEBUG, LOC +
-        QString("Queue=%1 buffer=%2ms ideal=%3ms diffts:%4ms")
-        .arg(m_audioQueue.size())
-        .arg(delay.count())
-        .arg(m_bufferLength.count())
-        .arg((m_bufferLength-delay).count()));
+        QString("Queue=%1 buffer=%2 ideal=%3 latency=%4 frames")
+        .arg(m_audioQueue.size()).arg(delay).arg(m_bufferFrames)
+        .arg(currentLatency));
 
     if (m_adjustedLatency <= 0ms && m_audioStarted &&
-        (-currentLatency > AUDIOCARD_BUFFER))
+        (-currentLatency > timeToFrames(AUDIOCARD_BUFFER)))
     {
         // Too much delay in playback.
         // The threshold is a value chosen to be loose enough so it doesn't
@@ -471,15 +460,16 @@ void MythRAOPConnection::ProcessSync(const QByteArray &buf)
         // interruptions.
         // Will drop some frames in next ProcessAudio
         LOG(VB_PLAYBACK, LOG_DEBUG, LOC +
-            QString("Too much delay (%1ms), adjusting")
-            .arg((m_bufferLength - delay).count()));
+            QString("Too much delay (%1 frames), adjusting")
+            .arg(m_bufferFrames - delay));
 
         m_adjustedLatency = m_cardLatency +
             std::chrono::duration_cast<std::chrono::milliseconds>(m_networkLatency);
 
         // Expire old audio
-        ExpireResendRequests(m_currentTimestamp - m_adjustedLatency);
-        int res = ExpireAudio(m_currentTimestamp - m_adjustedLatency);
+        int64_t oldest = m_syncFrame - timeToFrames(m_adjustedLatency);
+        ExpireResendRequests(oldest);
+        int res = ExpireAudio(oldest);
         if (res > 0)
         {
             LOG(VB_PLAYBACK, LOG_DEBUG, LOC + QString("Drop %1 packets").arg(res));
@@ -493,7 +483,7 @@ void MythRAOPConnection::ProcessSync(const QByteArray &buf)
  * SendResendRequest:
  * Request RAOP client to resend missed RTP packets
  */
-void MythRAOPConnection::SendResendRequest(std::chrono::milliseconds timestamp,
+void MythRAOPConnection::SendResendRequest(int64_t timestamp,
                                            uint16_t expected, uint16_t got)
 {
     if (!m_clientControlSocket)
@@ -505,7 +495,7 @@ void MythRAOPConnection::SendResendRequest(std::chrono::milliseconds timestamp,
 
     LOG(VB_PLAYBACK, LOG_INFO, LOC +
         QString("Missed %1 packet(s): expected %2 got %3 ts:%4")
-        .arg(missed).arg(expected).arg(got).arg(timestamp.count()));
+        .arg(missed).arg(expected).arg(got).arg(timestamp));
 
     std::array<uint8_t,8> req { 0x80, RANGE_RESEND | 0x80};
     *(uint16_t *)(&req[2]) = qToBigEndian(m_seqNum++);
@@ -534,7 +524,7 @@ void MythRAOPConnection::SendResendRequest(std::chrono::milliseconds timestamp,
  * Expire resend requests that are older than timestamp. Those requests are
  * expired when audio with older timestamp has already been played
  */
-void MythRAOPConnection::ExpireResendRequests(std::chrono::milliseconds timestamp)
+void MythRAOPConnection::ExpireResendRequests(int64_t timestamp)
 {
     if (m_resends.isEmpty())
         return;
@@ -739,7 +729,7 @@ void MythRAOPConnection::timevalToNTP(timeval t, uint32_t &ntpSec, uint32_t &ntp
 ///                  always set.
 /// \returns true if the packet header was successfully parsed.
 bool MythRAOPConnection::GetPacketType(const QByteArray &buf, uint8_t &type,
-                                       uint16_t &seq, uint64_t &timestamp)
+                                       uint16_t &seq, uint32_t &timestamp)
 {
     // All RAOP packets start with | 0x80/0x90 (first sync) | PACKET_TYPE |
     if (buf.size() < 2)
@@ -899,10 +889,9 @@ void MythRAOPConnection::ProcessAudio()
         // packets, so unpause as early as possible
         m_audio->Pause(false);
     }
-    auto     dtime    = std::chrono::duration_cast<std::chrono::milliseconds>(
-        clockNow<std::chrono::microseconds>() - m_timeLastSync);
-    auto     rtp      = dtime + m_currentTimestamp;
-    auto     buffered = m_audioStarted ? m_audio->GetAudioBufferedTime() : 0ms;
+
+    int64_t target = targetFrame(clockNow<std::chrono::microseconds>());
+    auto buffered = m_audioStarted ? m_audio->GetAudioBufferedTime() : 0ms;
 
     // Keep audio framework buffer as short as possible, keeping everything in
     // m_audioQueue, so we can easily reset the least amount possible
@@ -911,24 +900,20 @@ void MythRAOPConnection::ProcessAudio()
 
     // Also make sure m_audioQueue never goes to less than 1/3 of the RDP stream
     // total latency, this should gives us enough time to receive missed packets
-    std::chrono::milliseconds queue = framesToMs((uint64_t)m_audioQueue.size() * m_framesPerPacket);
-    if (queue < m_bufferLength / 3)
+    if (m_audioQueue.size() * m_framesPerPacket < m_bufferFrames / 3)
         return;
 
-    rtp += buffered;
+    target += timeToFrames(buffered);
 
     // How many packets to add to the audio card, to fill AUDIOCARD_BUFFER
-    int max_packets    = ((AUDIOCARD_BUFFER - buffered).count()
-                          * m_frameRate / 1000) / m_framesPerPacket;
-    int i              = 0;
-    std::chrono::milliseconds timestamp = 0ms;
+    int64_t max_packets = timeToFrames(AUDIOCARD_BUFFER - buffered) / m_framesPerPacket;
+    int64_t i = 0;
 
-    for (auto packet_it = m_audioQueue.begin();
-         packet_it != m_audioQueue.end() && i <= max_packets;
-         ++packet_it)
+    auto it = m_audioQueue.begin();
+    while (it != m_audioQueue.end() && i <= max_packets)
     {
-        timestamp = packet_it.key();
-        if (timestamp >= rtp)
+        int64_t timestamp = it.key();
+        if (timestamp >= target)
         {
             // QMap is sorted, so no need to continue if not found
             break;
@@ -938,49 +923,47 @@ void MythRAOPConnection::ProcessAudio()
         {
             m_audio->Reset(); // clear audio card
         }
-        AudioPacket &frames = packet_it.value();
+        AudioPacket &packet = it.value();
 
-        if (m_lastSequence != frames.seq)
+        if (m_lastSequence != packet.seq)
         {
             LOG(VB_PLAYBACK, LOG_ERR, LOC +
                 QString("Audio discontinuity seen. Played %1 (%3) expected %2")
-                .arg(frames.seq).arg(m_lastSequence).arg(timestamp.count()));
-            m_lastSequence = frames.seq;
+                .arg(packet.seq).arg(m_lastSequence).arg(timestamp));
         }
-        m_lastSequence++;
+        m_lastSequence = packet.seq + 1;
 
-        int frame_count = static_cast<int>(frames.samples.size() / m_channels);
+        int sourceFrames = static_cast<int>(packet.samples.size() / m_channels);
         int skip = 0;
         if (m_adjustedLatency > 0ms)
         {
             // calculate how many frames we have to drop to catch up
-            skip = std::min<int>(m_adjustedLatency.count() * m_frameRate / 1000,
-                                 frame_count);
+            skip = std::min<int>(timeToFrames(m_adjustedLatency), sourceFrames);
             m_adjustedLatency -= framesToMs(skip+1);
             LOG(VB_PLAYBACK, LOG_DEBUG, LOC +
                 QString("ProcessAudio: Dropping %1 frames to catch up "
                         "(%2ms to go)")
                 .arg(skip).arg(m_adjustedLatency.count()));
-            timestamp += framesToMs(skip);
         }
-        frame_count -= skip;
-        m_audio->AddData(frames.samples.data() + (static_cast<ptrdiff_t>(skip) * m_channels),
-                         frame_count * m_channels * static_cast<int>(sizeof(int16_t)),
-                         timestamp, frame_count);
-        timestamp += m_audio->LengthLastData();
+        int outputFrames = sourceFrames - skip;
+        m_audio->AddData(packet.samples.data() + (static_cast<ptrdiff_t>(skip) * m_channels),
+                         outputFrames * m_channels * static_cast<int>(sizeof(int16_t)),
+                         framesToMs(timestamp + skip), outputFrames);
+        m_lastSubmittedFrame = timestamp + sourceFrames;
+        it = m_audioQueue.erase(it);
         i++;
         m_audioStarted = true;
     }
 
-    ExpireAudio(timestamp);
-    m_lastTimestamp = timestamp;
+    if (m_audioStarted)
+        ExpireResendRequests(m_lastSubmittedFrame);
 
     // restart audio timer should we stop receiving data on regular interval,
     // we need to continue processing the audio queue
     m_dequeueAudioTimer->start(AUDIO_BUFFER);
 }
 
-int MythRAOPConnection::ExpireAudio(std::chrono::milliseconds timestamp)
+int MythRAOPConnection::ExpireAudio(int64_t timestamp)
 {
     return m_audioQueue.removeIf( [timestamp](auto packet_it) {
         return packet_it.key() < timestamp;
@@ -993,8 +976,8 @@ void MythRAOPConnection::ResetAudio(void)
     {
         m_audio->Reset();
     }
-    ExpireAudio(std::chrono::milliseconds::max());
-    ExpireResendRequests(std::chrono::milliseconds::max());
+    m_audioQueue.clear();
+    ExpireResendRequests(INT64_MAX);
     m_audioStarted = false;
 }
 
@@ -1107,7 +1090,7 @@ void MythRAOPConnection::ProcessRequest(const QStringList &header,
     // process RTP-info field
     bool gotRTP = false;
     uint16_t RTPseq = 0;
-    uint64_t RTPtimestamp = 0;
+    uint32_t RTPtimestamp = 0;
     if (tags.contains("RTP-Info"))
     {
         gotRTP = true;
@@ -1623,30 +1606,33 @@ void MythRAOPConnection::ProcessRequest(const QStringList &header,
         if (gotRTP)
         {
             m_nextSequence  = RTPseq;
-            m_nextTimestamp = framesToMs(RTPtimestamp);
+            noteRtpFrame(extendTimestamp(RTPtimestamp));
         }
 
         // Report the audio card latency, in frames
         if (m_cardLatency > 0ms)
         {
             *m_textStream << QString("Audio-Latency: %1\r\n")
-                .arg(MsToFrame(m_cardLatency +
-                               std::chrono::duration_cast<std::chrono::milliseconds>(m_networkLatency)));
+                .arg(timeToFrames(m_cardLatency + m_networkLatency));
         }
     }
     else if (option == "FLUSH")
     {
+        // Report the old stream position before changing the wrap reference.
+        int64_t timestamp = m_lastSubmittedFrame;
+        if (m_audioStarted && m_audio)
+            timestamp = timeToFrames(m_audio->GetAudiotime());
+        *m_textStream << "RTP-Info: rtptime=" << QString::number(static_cast<uint32_t>(timestamp))
+                      << "\r\n";
+
         if (gotRTP)
         {
-            m_nextSequence     = RTPseq;
-            m_nextTimestamp    = framesToMs(RTPtimestamp);
-            m_currentTimestamp = m_nextTimestamp - m_bufferLength;
+            m_nextSequence = RTPseq;
+            // A seek may legitimately move the RTP reference backwards.
+            m_lastFrame = extendTimestamp(RTPtimestamp);
+            m_haveRtpFrame = true;
+            m_syncFrame = m_lastFrame - m_bufferFrames;
         }
-        // determine RTP timestamp of last sample played
-        std::chrono::milliseconds timestamp = m_audioStarted && m_audio ?
-            m_audio->GetAudiotime() : m_lastTimestamp;
-        *m_textStream << "RTP-Info: rtptime=" << QString::number(MsToFrame(timestamp))
-                      << "\r\n";
         m_streamingStarted = false;
         ResetAudio();
     }
@@ -1883,14 +1869,40 @@ QString MythRAOPConnection::stringFromSeconds(int timeInSeconds)
  * Description: return the duration in ms of frames
  *
  */
-std::chrono::milliseconds MythRAOPConnection::framesToMs(uint64_t frames) const
+std::chrono::milliseconds MythRAOPConnection::framesToMs(int64_t frames) const
 {
-    return std::chrono::milliseconds((frames * 1000ULL) / m_frameRate);
+    return std::chrono::milliseconds((frames * 1000LL) / m_frameRate);
 }
 
-uint64_t MythRAOPConnection::MsToFrame(std::chrono::milliseconds millis) const
+/**
+ * extendTimestamp:
+ * Description: Convert a 32-bit RTP timestamp to a 64-bit frame number that
+ * doesn't wrap. RTP timestamps start at an arbitrary value and wrap every 27
+ * hours at 44.1kHz, so this can happen at any point in a session.
+ */
+int64_t MythRAOPConnection::extendTimestamp(uint32_t timestamp) const
 {
-    return millis.count() * m_frameRate / 1000ULL;
+    // Unwrap relative to a validated high-water mark; reordered and rejected
+    // packets must not change that reference.
+    auto delta = static_cast<int32_t>(timestamp - static_cast<uint32_t>(m_lastFrame));
+    return m_lastFrame + delta;
+}
+
+void MythRAOPConnection::noteRtpFrame(int64_t frame)
+{
+    if (!m_haveRtpFrame || frame > m_lastFrame)
+        m_lastFrame = frame;
+    m_haveRtpFrame = true;
+}
+
+int64_t MythRAOPConnection::timeToFrames(std::chrono::microseconds duration) const
+{
+    return duration.count() * m_frameRate / 1000000LL;
+}
+
+int64_t MythRAOPConnection::targetFrame(std::chrono::microseconds now) const
+{
+    return m_syncFrame + timeToFrames(now - m_timeLastSync);
 }
 
 /**

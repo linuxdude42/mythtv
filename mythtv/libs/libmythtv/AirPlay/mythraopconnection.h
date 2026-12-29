@@ -73,12 +73,12 @@ class MTV_PUBLIC MythRAOPConnection : public QObject
 
   private:
     void     ProcessSync(const QByteArray &buf);
-    void     SendResendRequest(std::chrono::milliseconds timestamp,
+    void     SendResendRequest(int64_t timestamp,
                                uint16_t expected, uint16_t got);
-    void     ExpireResendRequests(std::chrono::milliseconds timestamp);
+    void     ExpireResendRequests(int64_t timestamp);
     bool     decodeAudioPacket(uint8_t type, const QByteArray &buf,
                                std::vector<int16_t> &samples);
-    int      ExpireAudio(std::chrono::milliseconds timestamp);
+    int      ExpireAudio(int64_t timestamp);
     void     ResetAudio(void);
     void     ProcessRequest(const QStringList &header,
                             const QByteArray &content);
@@ -106,14 +106,17 @@ class MTV_PUBLIC MythRAOPConnection : public QObject
 
     // incoming data packet
     static bool GetPacketType(const QByteArray &buf, uint8_t &type,
-                          uint16_t &seq, uint64_t &timestamp);
+                          uint16_t &seq, uint32_t &timestamp);
 
     // utility functions
     std::chrono::milliseconds AudioCardLatency(void);
     static QStringList splitLines(const QByteArray &lines);
     static QString     stringFromSeconds(int timeInSeconds);
-    std::chrono::milliseconds framesToMs(uint64_t frames) const;
-    uint64_t MsToFrame(std::chrono::milliseconds millis) const;
+    std::chrono::milliseconds framesToMs(int64_t frames) const;
+    int64_t  timeToFrames(std::chrono::microseconds duration) const;
+    int64_t  extendTimestamp(uint32_t timestamp) const;
+    void     noteRtpFrame(int64_t frame);
+    int64_t  targetFrame(std::chrono::microseconds now) const;
 
     // notification functions
     void        SendNotification(bool update = false);
@@ -139,7 +142,7 @@ class MTV_PUBLIC MythRAOPConnection : public QObject
     QList<QTcpSocket *> m_eventClients;
 
     // incoming audio
-    QMap<uint16_t,std::chrono::milliseconds> m_resends;
+    QMap<uint16_t,int64_t> m_resends;
     // crypto
     QByteArray      m_aesIV;
     static EVP_PKEY      *g_devPrivKey;
@@ -186,20 +189,23 @@ class MTV_PUBLIC MythRAOPConnection : public QObject
     int             m_framesPerPacket     {352};
     QTimer         *m_dequeueAudioTimer   {nullptr};
 
-    QMap<std::chrono::milliseconds, AudioPacket>  m_audioQueue;
-    uint32_t        m_queueLength         {0};
+    QMap<int64_t, AudioPacket> m_audioQueue;
     bool            m_streamingStarted    {false};
     bool            m_allowVolumeControl  {true};
 
     // packet index, increase after each resend packet request
     uint16_t        m_seqNum              {0};
     // audio/packet sync
+    // Last RTP timestamp seen, extended to 64 bits. Starts high enough that
+    // it can't go below zero.
+    int64_t         m_lastFrame           {1LL << 32};
+    bool            m_haveRtpFrame        {false};
     uint16_t        m_lastSequence        {0};
-    std::chrono::milliseconds  m_lastTimestamp       {0ms};
-    std::chrono::milliseconds  m_currentTimestamp    {0ms};
+    // All stream positions (including gaps) are on the original RTP timeline.
+    int64_t         m_lastSubmittedFrame  {0};
+    int64_t         m_syncFrame           {0};
+    int64_t         m_bufferFrames        {0};
     uint16_t        m_nextSequence        {0};
-    std::chrono::milliseconds  m_nextTimestamp       {0ms};
-    std::chrono::milliseconds  m_bufferLength        {0ms};
     std::chrono::microseconds  m_timeLastSync        {0us};
     std::chrono::milliseconds  m_cardLatency         {-1ms};
     std::chrono::milliseconds  m_adjustedLatency     {-1ms};
