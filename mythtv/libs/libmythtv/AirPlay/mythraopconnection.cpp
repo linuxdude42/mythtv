@@ -364,18 +364,14 @@ void MythRAOPConnection::udpDataReady(QByteArray buf, const QHostAddress& peer,
 
     // Check that the audio packet is valid, do so by decoding it. If an error
     // occurs, ask to resend it
-    auto *decoded = new QList<AudioData>();
-    int numframes = decodeAudioPacket(type, &buf, decoded);
-    if (numframes < 0)
+    AudioPacket frames { .seq=seq, .samples={} };
+    if (!decodeAudioPacket(type, buf, frames.samples))
     {
-        // an error occurred, ask for the audio packet once again.
-        LOG(VB_PLAYBACK, LOG_ERR, LOC + QString("Error decoding audio"));
+        LOG(VB_PLAYBACK, LOG_ERR, LOC + "Error decoding audio");
         SendResendRequest(timestamp, seq, seq+1);
-        delete decoded;
         return;
     }
-    AudioPacket frames { .seq=seq, .data=decoded };
-    m_audioQueue.insert(timestamp, frames);
+    m_audioQueue.insert(timestamp, std::move(frames));
     ProcessAudio();
 }
 
@@ -666,94 +662,112 @@ bool MythRAOPConnection::GetPacketType(const QByteArray &buf, uint8_t &type,
 
 // Audio decode / playback related routines
 
-uint32_t MythRAOPConnection::decodeAudioPacket(uint8_t type,
-                                               const QByteArray *buf,
-                                               QList<AudioData> *dest)
+bool MythRAOPConnection::decodeAudioPacket(uint8_t type, const QByteArray &buf,
+                                               std::vector<int16_t> &samples)
 {
-    const char *data_in = buf->constData();
-    int len             = buf->size();
-    if (type == AUDIO_RESEND)
-    {
-        data_in += 4;
-        len     -= 4;
-    }
-    data_in += 12;
-    len     -= 12;
-    if (len < 16 || static_cast<size_t>(len) > MAX_PAYLOAD_SIZE)
-        return -1;
+    int header = (type == AUDIO_RESEND) ? 16 : 12;
+    if (buf.size() <= header || buf.size() - header > static_cast<qsizetype>(MAX_PAYLOAD_SIZE))
+        return false;
+    const char *data = buf.constData() + header;
+    int len = buf.size() - header;
 
-    int aeslen = len & ~0xf;
-    int outlen1 {0};
-    int outlen2 {0};
-    std::array<uint8_t,MAX_PACKET_SIZE> decrypted_data {};
-    EVP_CIPHER_CTX_reset(m_cctx);
-    EVP_CIPHER_CTX_set_padding(m_cctx, 0);
-    if (
+    std::array<uint8_t,MAX_PACKET_SIZE> decrypted {};
+    if (m_sessionKey.empty() && m_aesIV.isEmpty())
+    {
+        std::copy(data, data + len, decrypted.data());
+    }
+    else
+    {
+        if (!m_cctx || !m_cipher || m_sessionKey.size() != 16 || m_aesIV.size() != 16)
+            return false;
+
+        int aeslen = len & ~0xf;
+        int outlen1 = 0;
+        int outlen2 = 0;
+        EVP_CIPHER_CTX_reset(m_cctx);
+        if (
 #if OPENSSL_VERSION_NUMBER < 0x030000000L
-        // Debian < 12, Fedora < 36, RHEL < 9, SuSe 15, Ubuntu < 2204
-        EVP_DecryptInit_ex(m_cctx, m_cipher, nullptr, m_sessionKey.data(),
-                           reinterpret_cast<const uint8_t *>(m_aesIV.constData()))
+            EVP_DecryptInit_ex(m_cctx, m_cipher, nullptr, m_sessionKey.data(),
+                               reinterpret_cast<const uint8_t *>(m_aesIV.constData()))
 #else
-        EVP_DecryptInit_ex2(m_cctx, m_cipher, m_sessionKey.data(),
-                            reinterpret_cast<const uint8_t *>(m_aesIV.constData()),
-                            nullptr)
+            EVP_DecryptInit_ex2(m_cctx, m_cipher, m_sessionKey.data(),
+                                reinterpret_cast<const uint8_t *>(m_aesIV.constData()),
+                                nullptr)
 #endif
-        != 1)
-    {
-        LOG(VB_PLAYBACK, LOG_WARNING, LOC +
-            QString("EVP_DecryptInit_ex failed. (%1)")
-            .arg(ERR_error_string(ERR_get_error(), nullptr)));
-    }
-    else if (EVP_DecryptUpdate(m_cctx, decrypted_data.data(), &outlen1,
-                               reinterpret_cast<const uint8_t *>(data_in),
-                               aeslen) != 1)
-    {
-        LOG(VB_PLAYBACK, LOG_WARNING, LOC +
-            QString("EVP_DecryptUpdate failed. (%1)")
-            .arg(ERR_error_string(ERR_get_error(), nullptr)));
-    }
-    else if (EVP_DecryptFinal_ex(m_cctx, decrypted_data.data() + outlen1, &outlen2) != 1)
-    {
-        LOG(VB_PLAYBACK, LOG_WARNING, LOC +
-            QString("EVP_DecryptFinal_ex failed. (%1)")
-            .arg(ERR_error_string(ERR_get_error(), nullptr)));
-    }
-    std::copy(data_in + aeslen, data_in + len,
-              decrypted_data.data() + aeslen);
+            != 1 ||
+            EVP_CIPHER_CTX_set_padding(m_cctx, 0) != 1 ||
+            EVP_DecryptUpdate(m_cctx, decrypted.data(), &outlen1,
+                              reinterpret_cast<const uint8_t *>(data), aeslen) != 1 ||
+            EVP_DecryptFinal_ex(m_cctx, decrypted.data() + outlen1, &outlen2) != 1 ||
+            outlen1 + outlen2 != aeslen)
+            return false;
 
-    AVCodecContext *ctx = m_codecContext;
-    AVPacket *tmp_pkt = av_packet_alloc();
-    if (tmp_pkt == nullptr)
-        return -1;
-    tmp_pkt->data = decrypted_data.data();
-    tmp_pkt->size = len;
+        // AirTunes encrypts complete AES blocks only.
+        std::copy(data + aeslen, data + len, decrypted.data() + aeslen);
+    }
 
-    uint32_t frames_added = 0;
-    auto *samples = (uint8_t *)av_mallocz(AudioOutput::kMaxSizeBuffer);
-    while (tmp_pkt->size > 0)
+    // ALAC packets are independent. Submit this packet and consume its
+    // output until EAGAIN, rather than using the receive-before-send wrapper
+    // and draining/resetting the codec after every packet.
+    AVPacket *packet = av_packet_alloc();
+    AVFrame *frame = av_frame_alloc();
+    if (!packet || !frame)
     {
-        int data_size = 0;
-        int ret = m_audio->DecodeAudio(ctx, samples, data_size, tmp_pkt);
-        if (ret < 0)
+        av_packet_free(&packet);
+        av_frame_free(&frame);
+        return false;
+    }
+    packet->data = decrypted.data();
+    packet->size = len;
+
+    int ret = avcodec_send_packet(m_codecContext, packet);
+    if (ret == 0)
+    {
+        ret = avcodec_receive_frame(m_codecContext, frame);
+        while (ret == 0)
         {
-            av_free(samples);
-            return -1;
+            if (frame->ch_layout.nb_channels != m_channels ||
+                frame->nb_samples <= 0 ||
+                frame->nb_samples > m_framesPerPacket ||
+                (samples.size() / m_channels) + frame->nb_samples >
+                    static_cast<size_t>(m_framesPerPacket) ||
+                (frame->format != AV_SAMPLE_FMT_S16P && frame->format != AV_SAMPLE_FMT_S16))
+            {
+                ret = AVERROR_INVALIDDATA;
+                break;
+            }
+            size_t offset = samples.size();
+            samples.resize(offset + (static_cast<size_t>(frame->nb_samples) * m_channels));
+            if (frame->format == AV_SAMPLE_FMT_S16P)
+            {
+                for (int ch = 0; ch < m_channels; ++ch)
+                {
+                    const auto *src = reinterpret_cast<const int16_t *>(frame->extended_data[ch]);
+                    for (int i = 0; i < frame->nb_samples; ++i)
+                        samples[offset + (static_cast<size_t>(i) * m_channels) + ch] = src[i];
+                }
+            }
+            else
+            {
+                memcpy(samples.data() + offset, frame->extended_data[0],
+                       (samples.size() - offset) * sizeof(int16_t));
+            }
+            av_frame_unref(frame);
+            ret = avcodec_receive_frame(m_codecContext, frame);
         }
-
-        if (data_size)
-        {
-            int num_samples = data_size /
-                (ctx->ch_layout.nb_channels * av_get_bytes_per_sample(ctx->sample_fmt));
-
-            frames_added += num_samples;
-            AudioData block {.data=samples, .length=data_size, .frames=num_samples};
-            dest->append(block);
-        }
-        tmp_pkt->data += ret;
-        tmp_pkt->size -= ret;
     }
-    av_packet_free(&tmp_pkt);
-    return frames_added;
+    av_packet_free(&packet);
+    av_frame_free(&frame);
+
+    if (ret != AVERROR(EAGAIN) || samples.empty())
+    {
+        // On a failed send/receive discard any partial result and restore
+        // the decoder to a known state for the retransmission.
+        avcodec_flush_buffers(m_codecContext);
+        samples.clear();
+        return false;
+    }
+    return true;
 }
 
 void MythRAOPConnection::ProcessAudio()
@@ -790,8 +804,8 @@ void MythRAOPConnection::ProcessAudio()
     int i              = 0;
     std::chrono::milliseconds timestamp = 0ms;
 
-    for (auto packet_it = m_audioQueue.constBegin();
-         packet_it != m_audioQueue.constEnd() && i <= max_packets;
+    for (auto packet_it = m_audioQueue.begin();
+         packet_it != m_audioQueue.end() && i <= max_packets;
          ++packet_it)
     {
         timestamp = packet_it.key();
@@ -805,7 +819,7 @@ void MythRAOPConnection::ProcessAudio()
         {
             m_audio->Reset(); // clear audio card
         }
-        AudioPacket frames = packet_it.value();
+        AudioPacket &frames = packet_it.value();
 
         if (m_lastSequence != frames.seq)
         {
@@ -816,30 +830,25 @@ void MythRAOPConnection::ProcessAudio()
         }
         m_lastSequence++;
 
-        for (const auto & data : std::as_const(*frames.data))
+        int frame_count = static_cast<int>(frames.samples.size() / m_channels);
+        int skip = 0;
+        if (m_adjustedLatency > 0ms)
         {
-            int offset = 0;
-            int framecnt = 0;
-
-            if (m_adjustedLatency > 0ms)
-            {
-                    // calculate how many frames we have to drop to catch up
-                offset = (m_adjustedLatency.count() * m_frameRate / 1000) *
-                    m_audio->GetBytesPerFrame();
-                offset = std::min(offset, data.length);
-                framecnt = offset / m_audio->GetBytesPerFrame();
-                m_adjustedLatency -= framesToMs(framecnt+1);
-                LOG(VB_PLAYBACK, LOG_DEBUG, LOC +
-                    QString("ProcessAudio: Dropping %1 frames to catch up "
-                            "(%2ms to go)")
-                    .arg(framecnt).arg(m_adjustedLatency.count()));
-                timestamp += framesToMs(framecnt);
-            }
-            m_audio->AddData((char *)data.data + offset,
-                             data.length - offset,
-                             std::chrono::milliseconds(timestamp), framecnt);
-            timestamp += m_audio->LengthLastData();
+            // calculate how many frames we have to drop to catch up
+            skip = std::min<int>(m_adjustedLatency.count() * m_frameRate / 1000,
+                                 frame_count);
+            m_adjustedLatency -= framesToMs(skip+1);
+            LOG(VB_PLAYBACK, LOG_DEBUG, LOC +
+                QString("ProcessAudio: Dropping %1 frames to catch up "
+                        "(%2ms to go)")
+                .arg(skip).arg(m_adjustedLatency.count()));
+            timestamp += framesToMs(skip);
         }
+        frame_count -= skip;
+        m_audio->AddData(frames.samples.data() + (static_cast<ptrdiff_t>(skip) * m_channels),
+                         frame_count * m_channels * static_cast<int>(sizeof(int16_t)),
+                         timestamp, frame_count);
+        timestamp += m_audio->LengthLastData();
         i++;
         m_audioStarted = true;
     }
@@ -855,16 +864,7 @@ void MythRAOPConnection::ProcessAudio()
 int MythRAOPConnection::ExpireAudio(std::chrono::milliseconds timestamp)
 {
     return m_audioQueue.removeIf( [timestamp](auto packet_it) {
-        if (packet_it.key() >= timestamp)
-            return false;
-        AudioPacket frames = packet_it.value();
-        if (frames.data)
-        {
-            for (const auto & data : std::as_const(*frames.data))
-                av_free(data.data);
-            delete frames.data;
-        }
-        return true;
+        return packet_it.key() < timestamp;
     } );
 }
 
@@ -1249,7 +1249,8 @@ void MythRAOPConnection::ProcessRequest(const QStringList &header,
                     size_t size = EVP_PKEY_get_size(g_devPrivKey);
                     auto *pctx = EVP_PKEY_CTX_new(g_devPrivKey /* EVP_PKEY *pkey */,
                                                   nullptr      /* ENGINE *e */);
-                    m_sessionKey.resize(size);
+                    m_sessionKey.clear();
+                    std::vector<uint8_t> sessionKey(size);
                     size_t size_out {size};
                     if (nullptr == pctx)
                     {
@@ -1268,12 +1269,16 @@ void MythRAOPConnection::ProcessRequest(const QStringList &header,
                             QString("Cannot set RSA_PKCS1_OAEP_PADDING on context. (%1)")
                             .arg(ERR_error_string(ERR_get_error(), nullptr)));
                     }
-                    else if (EVP_PKEY_decrypt(pctx, m_sessionKey.data(), &size_out,
+                    else if (EVP_PKEY_decrypt(pctx, sessionKey.data(), &size_out,
                                               (const unsigned char *)decodedkey.constData(), decodedkey.size()) > 0)
                     {
-                        // SUCCESS
-                        LOG(VB_PLAYBACK, LOG_DEBUG, LOC +
-                            "Successfully decrypted AES key from RSA.");
+                        if (size_out == 16)
+                        {
+                            sessionKey.resize(size_out);
+                            m_sessionKey = std::move(sessionKey);
+                            LOG(VB_PLAYBACK, LOG_DEBUG, LOC +
+                                "Successfully decrypted AES key from RSA.");
+                        }
                     }
                     else
                     {
@@ -1281,6 +1286,7 @@ void MythRAOPConnection::ProcessRequest(const QStringList &header,
                             QString("Failed to decrypt AES key from RSA. (%1)")
                             .arg(ERR_error_string(ERR_get_error(), nullptr)));
                     }
+                    EVP_PKEY_CTX_free(pctx);
                 }
             }
             else if (line.startsWith("a=aesiv:"))
@@ -1830,6 +1836,11 @@ bool MythRAOPConnection::CreateDecoder(void)
     m_codecContext->extradata = extradata;
     m_codecContext->extradata_size = kExtraDataSize;
     m_codecContext->sample_rate = m_frameRate;
+    // The bundled ALAC decoder supports frame threading. Disable it here:
+    // otherwise FFmpeg may delay a packet's output until later RTP packets,
+    // defeating the packet-to-RTP association and resend handling.
+    m_codecContext->thread_count = 1;
+    m_codecContext->thread_type = 0;
     av_channel_layout_default(&m_codecContext->ch_layout, m_channels);
     if (avcodec_open2(m_codecContext, m_codec, nullptr) < 0)
     {
