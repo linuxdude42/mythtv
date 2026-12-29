@@ -1280,6 +1280,26 @@ void AudioOutputBase::Reset()
     prepareVisuals();
 }
 
+void AudioOutputBase::Discard()
+{
+    m_discardPending = true;
+    // A write normally finishes within one fragment. Don't block the caller
+    // forever if the device has stalled.
+    bool locked = m_deviceWriteLock.tryLock(250);
+    Reset();
+    if (locked)
+    {
+        DiscardDeviceAudio();
+        m_deviceWriteLock.unlock();
+    }
+    else
+    {
+        LOG(VB_GENERAL, LOG_WARNING, LOC +
+            "Discard: device is busy, only discarding queued audio");
+    }
+    m_discardPending = false;
+}
+
 /**
  * Set the timecode of the samples most recently added to the audiobuffer
  *
@@ -1986,6 +2006,14 @@ void AudioOutputBase::OutputAudioLoop(void)
 
     while (!m_killAudio)
     {
+        // This thread holds the device lock for almost all of the time, and
+        // would usually take it again before a waiting thread can wake up.
+        if (m_discardPending)
+        {
+            std::this_thread::sleep_for(1ms);
+            continue;
+        }
+
         if (m_pauseAudio)
         {
             if (!m_actuallyPaused)
@@ -1999,6 +2027,7 @@ void AudioOutputBase::OutputAudioLoop(void)
             m_actuallyPaused = true;
             m_audioTime = 0ms; // mark 'audiotime' as invalid.
 
+            QMutexLocker lock(&m_deviceWriteLock);
             WriteAudio(zeros, zero_fragment_size);
             continue;
         }
@@ -2035,6 +2064,7 @@ void AudioOutputBase::OutputAudioLoop(void)
 
         // delay setting raud until after phys buffer is filled
         // so GetAudiotime will be accurate without locking
+        QMutexLocker lock(&m_deviceWriteLock);
         m_resetActive.TestAndDeref();
         volatile uint next_raud = m_raud;
         if (GetAudioData(fragment, m_fragmentSize, true, &next_raud))

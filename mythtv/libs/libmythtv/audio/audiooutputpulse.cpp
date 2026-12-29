@@ -370,6 +370,25 @@ void AudioOutputPulseAudio::WriteAudio(uchar *aubuf, int size)
     }
 }
 
+void AudioOutputPulseAudio::DiscardDeviceAudio()
+{
+    if (!m_mainloop)
+        return;
+    pa_threaded_mainloop_lock(m_mainloop);
+    m_lastLatencyTime = {};
+    if (m_pstream && pa_stream_get_state(m_pstream) == PA_STREAM_READY)
+    {
+        // The flush command precedes all subsequent writes on this stream.
+        // Do not drain the old audio or wait on a server round trip.
+        pa_operation *op = pa_stream_flush(m_pstream, nullptr, nullptr);
+        if (op)
+            pa_operation_unref(op);
+        else
+            LOG(VB_GENERAL, LOG_ERR, LOC + "DiscardDeviceAudio: stream flush failed");
+    }
+    pa_threaded_mainloop_unlock(m_mainloop);
+}
+
 int AudioOutputPulseAudio::GetBufferedOnSoundcard(void) const
 {
     if (!m_mainloop)
