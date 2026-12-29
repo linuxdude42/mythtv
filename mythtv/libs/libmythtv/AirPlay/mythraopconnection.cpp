@@ -86,6 +86,16 @@ static constexpr std::chrono::milliseconds MAX_START_ERROR { 10ms };
 // Time constant of the playback-error filter (about 64 ordinary packets).
 // Arrival bursts must not change the effective filter bandwidth.
 static constexpr std::chrono::milliseconds SYNC_ERROR_TIME { 512ms };
+// Remove any playback error over about this many ms.
+static constexpr double DRIFT_CORRECT_TIME { 30000.0 };
+// How quickly, in ms, to learn the difference between the clocks. Four times
+// the above is as fast as possible without oscillating.
+static constexpr double DRIFT_LEARN_TIME { 4 * DRIFT_CORRECT_TIME };
+// Never change the length of the audio by more than this (1000ppm).
+static constexpr double MAX_DRIFT_RATE { 0.001 };
+// How long to wait after starting or adjusting playback for the measured
+// error to settle.
+static constexpr std::chrono::milliseconds DRIFT_SETTLE { 3s };
 
 // All timing is relative, so use a clock that never jumps when the
 // system time is adjusted.
@@ -1089,11 +1099,19 @@ void MythRAOPConnection::ProcessAudio()
             continue;
         }
 
+        // Apply correction to a temporary copy. A full output ring must not
+        // permanently change the queued source PCM or consume the drift state.
+        double previousRate = m_driftRate;
+        double previousAccumulator = m_driftAccumulator;
+        int correction = m_audioStarted && m_realign == 0ms && sourceFrames >= 4 ?
+            DriftCorrection(sourceFrames) : 0;
         std::vector<int16_t> adjusted;
         auto *samples = &packet.samples;
-        if (silence != 0)
+        if (silence != 0 || correction != 0)
         {
             adjusted = packet.samples;
+            if (correction != 0)
+                AdjustFrames(adjusted, correction);
             adjusted.insert(adjusted.begin(), static_cast<size_t>(silence) * m_channels, 0);
             samples = &adjusted;
         }
@@ -1105,7 +1123,11 @@ void MythRAOPConnection::ProcessAudio()
         if (silence != 0 && m_audioStarted)
             budget += maxGap;
         if (m_audioStarted && bufferedFrames + outputFrames > budget)
+        {
+            m_driftRate = previousRate;
+            m_driftAccumulator = previousAccumulator;
             break;
+        }
 
         // Silence and audio are one AddData call so a rejected packet never
         // leaves orphaned silence in the output ring.
@@ -1114,6 +1136,8 @@ void MythRAOPConnection::ProcessAudio()
                               framesToMs(timestamp - silence),
                               static_cast<int>(outputFrames)))
         {
+            m_driftRate = previousRate;
+            m_driftAccumulator = previousAccumulator;
             break; // no source frames committed; retry this packet
         }
 
@@ -1225,6 +1249,82 @@ void MythRAOPConnection::CheckSync(int64_t target, std::chrono::milliseconds buf
         .arg(std::chrono::abs(m_realign).count()).arg(m_realign > 0ms ? "early" : "late"));
 }
 
+/**
+ * DriftCorrection:
+ * The client's clock and the sound card's clock never run at exactly the same
+ * rate. Decide whether the next packet needs to be changed to compensate.
+ * This is a proportional-integral controller. The proportional part removes
+ * the current error. The integral part learns the difference between the
+ * clocks, so that no error is needed to keep correcting it.
+ * \returns The signed number of frames to add to the packet.
+ */
+int MythRAOPConnection::DriftCorrection(int sourceFrames)
+{
+    double rate = m_driftRate;
+
+    // While the measured error settles, only use what has been learned.
+    if (clockNow<std::chrono::milliseconds>() - m_alignTime >= DRIFT_SETTLE)
+    {
+        double wanted = m_driftRate + (m_syncError / DRIFT_CORRECT_TIME);
+        rate = std::clamp(wanted, -MAX_DRIFT_RATE, MAX_DRIFT_RATE);
+        // A large error comes from something like a stall, not from drift, so
+        // don't learn from it.
+        if (std::abs(wanted) < MAX_DRIFT_RATE)
+        {
+            double packetTime = 1000.0 * sourceFrames / m_frameRate;
+            m_driftRate += (m_syncError / DRIFT_CORRECT_TIME) *
+                (packetTime / DRIFT_LEARN_TIME);
+        }
+    }
+
+    // Positive means that playback is early, so audio needs to be added.
+    m_driftAccumulator += rate * sourceFrames;
+    int correction = static_cast<int>(m_driftAccumulator);
+    m_driftAccumulator -= correction;
+    return correction;
+}
+
+/**
+ * AdjustFrames:
+ * Add or remove one frame in the middle of a block of 16-bit audio. The
+ * frame at that point is the average of its neighbors to hide the join.
+ * \param data       The interleaved PCM samples to change.
+ * \param correction The signed number of frames to add.
+ */
+void MythRAOPConnection::AdjustFrames(std::vector<int16_t> &data, int correction) const
+{
+    size_t frames = data.size() / m_channels;
+    if (frames < 4 || correction == 0)
+        return;
+
+    int count = std::abs(correction);
+    for (int n = 0; n < count; ++n)
+    {
+        // At ordinary AirTunes packet sizes count is at most one.
+        // Spread multiple corrections through larger packets.
+        size_t middle = ((frames * (n + 1)) / (count + 1)) * m_channels;
+        if (correction > 0)
+        {
+            size_t oldSize = data.size();
+            data.resize(oldSize + m_channels);
+            std::copy_backward(data.begin() + middle, data.begin() + oldSize, data.end());
+            for (int i = 0; i < m_channels; ++i)
+                data[middle + i] = (data[middle + i - m_channels] +
+                                    data[middle + i + m_channels]) / 2;
+            ++frames;
+        }
+        else
+        {
+            for (int i = 0; i < m_channels; ++i)
+                data[middle + i] = (data[middle + i] + data[middle + i + m_channels]) / 2;
+            auto removed = data.begin() + middle + m_channels;
+            std::copy(removed + m_channels, data.end(), removed);
+            data.resize(data.size() - m_channels);
+            --frames;
+        }
+    }
+}
+
 void MythRAOPConnection::ResetAudio(void)
 {
     if (m_audio)
@@ -1239,6 +1339,7 @@ void MythRAOPConnection::ResetAudio(void)
     m_realign = 0ms;
     m_syncError = 0.0;
     m_lastErrorSample = 0us;
+    m_driftAccumulator = 0.0;
 }
 
 void MythRAOPConnection::timeout(void)
@@ -1402,7 +1503,7 @@ void MythRAOPConnection::ProcessRequest(const QStringList &header,
         }
     }
     // Validate the SDP before sending a successful response or changing the
-    // audio format. The output code can only handle S16 stereo.
+    // audio format. The output and drift correction both consume S16 stereo.
     if (option == "ANNOUNCE")
     {
         QList<int> params;

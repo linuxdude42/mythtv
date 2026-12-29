@@ -80,6 +80,8 @@ class MTV_PUBLIC MythRAOPConnection : public QObject
                                std::vector<int16_t> &samples);
     void     ResetAudio(void);
     void     CheckSync(int64_t target, std::chrono::milliseconds buffered);
+    int      DriftCorrection(int sourceFrames);
+    void     AdjustFrames(std::vector<int16_t> &data, int correction) const;
     void     ProcessRequest(const QStringList &header,
                             const QByteArray &content);
     static void  FinishResponse(RaopNetStream *stream, QTcpSocket *socket,
@@ -219,6 +221,8 @@ class MTV_PUBLIC MythRAOPConnection : public QObject
     std::chrono::milliseconds  m_cardLatency         {-1ms};
     double          m_syncError           {0.0}; // in ms, averaged
     std::chrono::microseconds  m_lastErrorSample      {0us};
+    double          m_driftRate           {0.0}; // learned clock difference
+    double          m_driftAccumulator    {0.0}; // in frames
     std::chrono::milliseconds  m_realign             {0ms};
     std::chrono::milliseconds  m_alignTime           {0ms};
     bool            m_checkStart          {false};
