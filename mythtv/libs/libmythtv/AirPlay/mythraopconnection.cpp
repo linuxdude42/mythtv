@@ -8,6 +8,7 @@
 #include <QTextStream>
 #include <QTimer>
 #include <QtEndian>
+#include <QRegularExpression>
 #include <QStringConverter>
 
 #include "libmythbase/mythlogging.h"
@@ -64,6 +65,9 @@ static constexpr size_t MAX_CLOCK_SAMPLES { 8 };
 static constexpr std::chrono::milliseconds MAX_TIME_RTT { 500ms };
 static constexpr std::chrono::seconds CLOCK_SAMPLE_AGE { 30s };
 static constexpr double MAX_CLOCK_RATE { 0.001 };
+// Some clients expect the receiver to add this many frames (250ms) to the
+// latency in SYNC packets. The value comes from Shairport Sync.
+static constexpr int FIXED_LATENCY_FRAMES { 11025 };
 // The oldest a SYNC packet may be before its NTP time is considered bogus
 static constexpr std::chrono::milliseconds MAX_SYNC_AGE { 2s };
 static constexpr std::chrono::milliseconds MAX_SYNC_FUTURE { 5ms };
@@ -454,6 +458,20 @@ void MythRAOPConnection::udpDataReady(QByteArray buf, const QHostAddress& peer,
     ProcessAudio();
 }
 
+/**
+ * NeedsFixedLatency:
+ * iTunes, and some versions of AirPlay, leave the fixed part of the receiver's
+ * latency out of their SYNC packets and expect the receiver to add it. These
+ * are the same tests that Shairport Sync uses to recognize them.
+ * \param flags The second pair of bytes in the SYNC packet.  This is 7 for
+ *              iTunes and 4 for AirPlay.
+ */
+bool MythRAOPConnection::NeedsFixedLatency(uint16_t flags) const
+{
+    return flags == 7 ||
+        (m_airPlayVersion > 0 && (m_airPlayVersion <= 353 || m_airPlayVersion >= 371));
+}
+
 void MythRAOPConnection::ProcessSync(const QByteArray &buf)
 {
     auto arrival = clockNow<std::chrono::microseconds>();
@@ -465,7 +483,9 @@ void MythRAOPConnection::ProcessSync(const QByteArray &buf)
     auto current = qFromBigEndian<uint32_t>(req + 4);
     auto next = qFromBigEndian<uint32_t>(req + 16);
     // Subtract in the 32-bit RTP domain before extending the timestamps.
-    int64_t latency = static_cast<uint32_t>(next - current);
+    int64_t senderLatency = next - current;
+    int64_t latency = senderLatency +
+        (NeedsFixedLatency(flags) ? FIXED_LATENCY_FRAMES : 0);
     if (latency > timeToFrames(MAX_QUEUE_TIME))
         return;
     int64_t nextFrame = extendTimestamp(next);
@@ -569,9 +589,9 @@ void MythRAOPConnection::ProcessSync(const QByteArray &buf)
     }
 
     LOG(VB_PLAYBACK, LOG_DEBUG, LOC +
-        QString("SYNC flags=%1 cur:%2 next:%3 latency=%4 frames age=%5us")
-        .arg(flags).arg(syncFrame).arg(nextFrame).arg(latency)
-        .arg((arrival - sent).count()));
+        QString("SYNC flags=%1 cur:%2 next:%3 sender latency=%4 added=%5 frames age=%6us")
+        .arg(flags).arg(syncFrame).arg(nextFrame).arg(senderLatency)
+        .arg(latency - senderLatency).arg((arrival - sent).count()));
     LOG(VB_PLAYBACK, LOG_DEBUG, LOC +
         QString("Queue=%1 packets card=%2ms sync error=%3ms")
         .arg(m_audioQueue.size()).arg(m_audio->GetAudioBufferedTime().count())
@@ -1710,6 +1730,14 @@ void MythRAOPConnection::ProcessRequest(const QStringList &header,
     }
     else if (option == "ANNOUNCE")
     {
+        // The version is only present if the client is not iTunes, for example
+        // "AirPlay/375.3" compared to "iTunes/12.8 (Macintosh; ...)".
+        static const QRegularExpression kVersionRE { R"(AirPlay/(\d+))" };
+        m_airPlayVersion =
+            kVersionRE.match(tags.value("User-Agent")).captured(1).toInt();
+        LOG(VB_PLAYBACK, LOG_INFO, LOC + QString("Client is '%1', AirPlay version %2")
+            .arg(tags.value("User-Agent")).arg(m_airPlayVersion));
+
         m_sessionKey.clear();
         m_aesIV.clear();
         QStringList lines = splitLines(content);
@@ -2005,12 +2033,9 @@ void MythRAOPConnection::ProcessRequest(const QStringList &header,
             noteRtpFrame(m_minFrame);
         }
 
-        // Report the audio card latency, in frames
-        if (m_cardLatency > 0ms)
-        {
-            *m_textStream << QString("Audio-Latency: %1\r\n")
-                .arg(timeToFrames(m_cardLatency + m_networkLatency));
-        }
+        // Report the fixed latency in frames. This must be the same value that
+        // ProcessSync adds for the clients that leave it out.
+        *m_textStream << QString("Audio-Latency: %1\r\n").arg(FIXED_LATENCY_FRAMES);
     }
     else if (option == "FLUSH")
     {

@@ -80,6 +80,7 @@ class MTV_PUBLIC MythRAOPConnection : public QObject
 
   private:
     void     ProcessSync(const QByteArray &buf);
+    bool     NeedsFixedLatency(uint16_t flags) const;
     void     SendResendRequest(int64_t timestamp,
                                uint16_t expected, uint16_t got);
     void     RetryResendRequests(void);
@@ -216,6 +217,7 @@ class MTV_PUBLIC MythRAOPConnection : public QObject
     int64_t         m_syncFrame           {0};
     double          m_rtpRate             {0.0}; // RTP/client clock frequency difference
     int64_t         m_bufferFrames        {0};
+    int             m_airPlayVersion      {0};
     int64_t         m_minFrame            {0};
     bool            m_haveMinFrame        {false};
     uint16_t        m_nextSequence        {0};
