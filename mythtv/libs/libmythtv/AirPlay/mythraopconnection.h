@@ -78,8 +78,8 @@ class MTV_PUBLIC MythRAOPConnection : public QObject
     void     ExpireResendRequests(int64_t timestamp);
     bool     decodeAudioPacket(uint8_t type, const QByteArray &buf,
                                std::vector<int16_t> &samples);
-    int      ExpireAudio(int64_t timestamp);
     void     ResetAudio(void);
+    void     CheckSync(int64_t target, std::chrono::milliseconds buffered);
     void     ProcessRequest(const QStringList &header,
                             const QByteArray &content);
     static void  FinishResponse(RaopNetStream *stream, QTcpSocket *socket,
@@ -217,7 +217,11 @@ class MTV_PUBLIC MythRAOPConnection : public QObject
     bool            m_haveSync            {false};
     bool            m_haveRealSync        {false};
     std::chrono::milliseconds  m_cardLatency         {-1ms};
-    std::chrono::milliseconds  m_adjustedLatency     {-1ms};
+    double          m_syncError           {0.0}; // in ms, averaged
+    std::chrono::microseconds  m_lastErrorSample      {0us};
+    std::chrono::milliseconds  m_realign             {0ms};
+    std::chrono::milliseconds  m_alignTime           {0ms};
+    bool            m_checkStart          {false};
     bool            m_audioStarted        {false};
 
     // clock sync
