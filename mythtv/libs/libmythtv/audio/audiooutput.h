@@ -95,6 +95,9 @@ class MTV_PUBLIC AudioOutput : public VolumeBase, public MythObservable
     virtual void SetEffDsp(int dsprate) = 0;
 
     virtual void Reset(void) = 0;
+    // Unlike Reset(), discard samples already submitted to the device if
+    // the backend supports it. For stream discontinuities, not ordinary seeks.
+    virtual void Discard(void) { Reset(); }
 
         /**
          * Add frames to the audiobuffer for playback

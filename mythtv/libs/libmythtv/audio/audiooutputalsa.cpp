@@ -641,6 +641,17 @@ void AudioOutputALSA::WriteAudio(uchar *aubuf, int size)
     }
 }
 
+void AudioOutputALSA::DiscardDeviceAudio()
+{
+    if (!m_pcmHandle)
+        return;
+    int err = snd_pcm_drop(m_pcmHandle);
+    if (err >= 0)
+        err = snd_pcm_prepare(m_pcmHandle);
+    if (err < 0)
+        AERROR("DiscardDeviceAudio: could not reset PCM device");
+}
+
 int AudioOutputALSA::GetBufferedOnSoundcard(void) const
 {
     if (m_pcmHandle == nullptr)

@@ -40,6 +40,7 @@ class AudioOutputPulseAudio : public AudioOutputBase
     bool OpenDevice(void) override; // AudioOutputBase
     void CloseDevice(void) override; // AudioOutputBase
     void WriteAudio(unsigned char *aubuf, int size) override; // AudioOutputBase
+    void DiscardDeviceAudio(void) override; // AudioOutputBase
     int GetBufferedOnSoundcard(void) const override; // AudioOutputBase
 
   private:

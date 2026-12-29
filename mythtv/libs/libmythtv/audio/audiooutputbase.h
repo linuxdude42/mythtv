@@ -3,6 +3,7 @@
 
 // POSIX headers
 #include <sys/time.h> // for struct timeval
+#include <atomic>
 
 #include <samplerate.h> // libsamplerate
 
@@ -76,6 +77,7 @@ class AudioOutputBase : public AudioOutput, public MThread
     }
 
     void Reset(void) override; // AudioOutput
+    void Discard(void) override; // AudioOutput
 
     // timecode is in milliseconds.
     bool AddFrames(void *buffer, int frames, std::chrono::milliseconds timecode) override; // AudioOutput
@@ -125,6 +127,7 @@ class AudioOutputBase : public AudioOutput, public MThread
     virtual bool OpenDevice(void) = 0;
     virtual void CloseDevice(void) = 0;
     virtual void WriteAudio(unsigned char *aubuf, int size) = 0;
+    virtual void DiscardDeviceAudio(void) {}
     /**
      * Return the size in bytes of frames currently in the audio buffer adjusted
      * with the audio playback latency
@@ -245,6 +248,10 @@ class AudioOutputBase : public AudioOutput, public MThread
      *  take place while holding this lock
      */
     QMutex            m_audioBufLock;
+    // Keep a discontinuity from racing a fragment already being written.
+    QMutex            m_deviceWriteLock;
+    // The lock isn't fair, so ask the output thread to leave it for Discard().
+    std::atomic_bool  m_discardPending {false};
 
     /**
      *  must hold avsync_lock to read or write 'audiotime' and
