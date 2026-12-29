@@ -92,7 +92,7 @@ class MTV_PUBLIC MythRAOPConnection : public QObject
     // time sync
     void     SendTimeRequest(void);
     void     ProcessTimeResponse(const QByteArray &buf);
-    static std::chrono::milliseconds NTPToLocal(uint32_t sec, uint32_t ticks);
+    static std::chrono::microseconds NTPToLocal(uint32_t sec, uint32_t ticks);
     static void microsecondsToNTP(std::chrono::microseconds usec, uint32_t &ntpSec, uint32_t &ntpTicks);
     static void timevalToNTP(timeval t, uint32_t &ntpSec, uint32_t &ntpTicks);
 
@@ -192,17 +192,17 @@ class MTV_PUBLIC MythRAOPConnection : public QObject
     uint16_t        m_nextSequence        {0};
     std::chrono::milliseconds  m_nextTimestamp       {0ms};
     std::chrono::milliseconds  m_bufferLength        {0ms};
-    std::chrono::milliseconds  m_timeLastSync        {0ms};
+    std::chrono::microseconds  m_timeLastSync        {0us};
     std::chrono::milliseconds  m_cardLatency         {-1ms};
     std::chrono::milliseconds  m_adjustedLatency     {-1ms};
     bool            m_audioStarted        {false};
 
     // clock sync
-    std::chrono::milliseconds  m_networkLatency      {0ms};
+    std::chrono::microseconds  m_networkLatency      {0us};
     // Difference in ms between reference. This value will typically
     // be huge (~50 years)and meaningless as Apple products seem to
     // only send uptimes, not wall times.
-    std::chrono::milliseconds  m_clockSkew           {0ms};
+    std::chrono::microseconds  m_clockSkew           {0us};
 
     // audio retry timer
     QTimer         *m_audioTimer          {nullptr};

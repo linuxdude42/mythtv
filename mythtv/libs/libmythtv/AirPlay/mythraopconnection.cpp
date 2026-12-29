@@ -56,6 +56,15 @@ static constexpr std::chrono::milliseconds AUDIOCARD_BUFFER { 500ms };
 // anything lower than 50ms on windows, isn't reliable
 static constexpr std::chrono::milliseconds AUDIO_BUFFER { 100ms };
 
+// All timing is relative, so use a clock that never jumps when the
+// system time is adjusted.
+template <typename T>
+static T clockNow()
+{
+    return std::chrono::duration_cast<T>(
+        std::chrono::steady_clock::now().time_since_epoch());
+}
+
 class RaopNetStream
 {
 public:
@@ -398,7 +407,7 @@ void MythRAOPConnection::ProcessSync(const QByteArray &buf)
     LOG(VB_PLAYBACK, LOG_DEBUG, LOC + QString("Receiving %1SYNC packet")
         .arg(first ? "first " : ""));
 
-    m_timeLastSync = nowAsDuration<std::chrono::milliseconds>();
+    m_timeLastSync = clockNow<std::chrono::microseconds>();
 
     LOG(VB_PLAYBACK, LOG_DEBUG, LOC + QString("SYNC: cur:%1 next:%2 time:%3")
         .arg(m_currentTimestamp.count()).arg(m_nextTimestamp.count())
@@ -440,7 +449,8 @@ void MythRAOPConnection::ProcessSync(const QByteArray &buf)
             QString("Too much delay (%1ms), adjusting")
             .arg((m_bufferLength - delay).count()));
 
-        m_adjustedLatency = m_cardLatency + m_networkLatency;
+        m_adjustedLatency = m_cardLatency +
+            std::chrono::duration_cast<std::chrono::milliseconds>(m_networkLatency);
 
         // Expire old audio
         ExpireResendRequests(m_currentTimestamp - m_adjustedLatency);
@@ -526,7 +536,7 @@ void MythRAOPConnection::SendTimeRequest(void)
 
     uint32_t ntpSec {0};
     uint32_t ntpTicks {0};
-    auto usecs = nowAsDuration<std::chrono::microseconds>();
+    auto usecs = clockNow<std::chrono::microseconds>();
     microsecondsToNTP(usecs, ntpSec, ntpTicks);
 
     std::array<uint8_t,32> req {
@@ -562,13 +572,13 @@ void MythRAOPConnection::ProcessTimeResponse(const QByteArray &buf)
     uint32_t ntpSec   = qFromBigEndian(*(uint32_t *)(req + 8));
     uint32_t ntpTicks = qFromBigEndian(*(uint32_t *)(req + 12));
     auto time1 = NTPToLocal(ntpSec, ntpTicks);
-    auto time2 = nowAsDuration<std::chrono::milliseconds>();
+    auto time2 = clockNow<std::chrono::microseconds>();
     LOG(VB_PLAYBACK, LOG_DEBUG, LOC + QString("Read back time (Local %1.%2)")
         .arg(ntpSec,8,16,QChar('0')).arg(ntpTicks,8,16,QChar('0')));
-    // network latency equal time difference in ms between request and response
+    // network latency equal time difference between request and response
     // divide by two for approximate time of one way trip
     m_networkLatency = (time2 - time1) / 2;
-    LOG(VB_AUDIO, LOG_DEBUG, LOC + QString("Network Latency: %1ms")
+    LOG(VB_AUDIO, LOG_DEBUG, LOC + QString("Network Latency: %1us")
         .arg(m_networkLatency.count()));
 
     // now calculate the time difference between the client and us.
@@ -578,8 +588,7 @@ void MythRAOPConnection::ProcessTimeResponse(const QByteArray &buf)
     LOG(VB_PLAYBACK, LOG_DEBUG, LOC + QString("Source NTP clock time %1.%2")
         .arg(sec,8,16,QChar('0')).arg(ticks,8,16,QChar('0')));
 
-    // convert ticks into ms
-    std::chrono::milliseconds master = NTPToLocal(sec, ticks);
+    std::chrono::microseconds master = NTPToLocal(sec, ticks);
 
     // This value is typically huge (~50 years) and meaningless as
     // Apple products send uptime, not wall time.
@@ -592,11 +601,11 @@ void MythRAOPConnection::ProcessTimeResponse(const QByteArray &buf)
 // field, based on a zero value meaning January 1st 1900. This
 // constant handles the conversion between that epoch base, and the
 // unix epoch base time of January 1st, 1970.
-static constexpr uint64_t CLOCK_EPOCH {0x83aa7e80};
-std::chrono::milliseconds MythRAOPConnection::NTPToLocal(uint32_t sec, uint32_t ticks)
+static constexpr int64_t CLOCK_EPOCH {0x83aa7e80};
+std::chrono::microseconds MythRAOPConnection::NTPToLocal(uint32_t sec, uint32_t ticks)
 {
-    return std::chrono::milliseconds((((int64_t)sec - CLOCK_EPOCH) * 1000LL) +
-                                     (((int64_t)ticks * 1000LL) >> 32));
+    return std::chrono::microseconds(((static_cast<int64_t>(sec) - CLOCK_EPOCH) * 1000000LL) +
+                                     ((static_cast<int64_t>(ticks) * 1000000LL) >> 32));
 }
 void MythRAOPConnection::microsecondsToNTP(std::chrono::microseconds usec,
                                            uint32_t &ntpSec, uint32_t &ntpTicks)
@@ -781,7 +790,8 @@ void MythRAOPConnection::ProcessAudio()
         // packets, so unpause as early as possible
         m_audio->Pause(false);
     }
-    auto     dtime    = nowAsDuration<std::chrono::milliseconds>() - m_timeLastSync;
+    auto     dtime    = std::chrono::duration_cast<std::chrono::milliseconds>(
+        clockNow<std::chrono::microseconds>() - m_timeLastSync);
     auto     rtp      = dtime + m_currentTimestamp;
     auto     buffered = m_audioStarted ? m_audio->GetAudioBufferedTime() : 0ms;
 
@@ -1441,7 +1451,7 @@ void MythRAOPConnection::ProcessRequest(const QStringList &header,
                     // and measure timestamp difference
                     LOG(VB_PLAYBACK, LOG_DEBUG, LOC +
                         QString("Audio hardware latency: %1ms")
-                        .arg((m_cardLatency + m_networkLatency).count()));
+                        .arg((m_cardLatency + std::chrono::duration_cast<std::chrono::milliseconds>(m_networkLatency)).count()));
                 }
             }
 
@@ -1503,7 +1513,8 @@ void MythRAOPConnection::ProcessRequest(const QStringList &header,
         if (m_cardLatency > 0ms)
         {
             *m_textStream << QString("Audio-Latency: %1\r\n")
-                .arg(MsToFrame(m_cardLatency+m_networkLatency));
+                .arg(MsToFrame(m_cardLatency +
+                               std::chrono::duration_cast<std::chrono::milliseconds>(m_networkLatency)));
         }
     }
     else if (option == "FLUSH")
