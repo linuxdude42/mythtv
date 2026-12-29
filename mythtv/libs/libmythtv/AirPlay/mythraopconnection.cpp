@@ -1963,7 +1963,6 @@ void MythRAOPConnection::deleteEventClient(void)
 
 void MythRAOPConnection::SendNotification(bool update)
 {
-    QImage image = m_artwork.isEmpty() ? QImage() : QImage::fromData(m_artwork);
     auto duration = std::chrono::seconds(
         lroundf(static_cast<float>(m_progressEnd-m_progressStart) / m_frameRate));
     int position =
@@ -1973,6 +1972,8 @@ void MythRAOPConnection::SendNotification(bool update)
 
     if (!update || !m_firstSend)
     {
+        // Decoding the artwork is slow. Only do it when it will be used.
+        QImage image = m_artwork.isEmpty() ? QImage() : QImage::fromData(m_artwork);
         n = new MythMediaNotification(MythNotification::kNew,
                                       image, m_dmap, duration, position);
     }
