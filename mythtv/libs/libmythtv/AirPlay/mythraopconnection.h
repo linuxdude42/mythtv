@@ -38,6 +38,13 @@ struct AudioPacket
     std::vector<int16_t> samples; // interleaved signed 16-bit PCM
 };
 
+struct ClockSample
+{
+    std::chrono::microseconds latency; // one way network latency
+    std::chrono::microseconds skew;    // client clock - our clock
+    std::chrono::microseconds measured; // midpoint on the local clock
+};
+
 class MTV_PUBLIC MythRAOPConnection : public QObject
 {
     Q_OBJECT
@@ -93,6 +100,7 @@ class MTV_PUBLIC MythRAOPConnection : public QObject
     void     SendTimeRequest(void);
     void     ProcessTimeResponse(const QByteArray &buf);
     static std::chrono::microseconds NTPToLocal(uint32_t sec, uint32_t ticks);
+    std::chrono::microseconds ClientTimeToLocal(std::chrono::microseconds remote) const;
     static void microsecondsToNTP(std::chrono::microseconds usec, uint32_t &ntpSec, uint32_t &ntpTicks);
     static void timevalToNTP(timeval t, uint32_t &ntpSec, uint32_t &ntpTicks);
 
@@ -203,6 +211,13 @@ class MTV_PUBLIC MythRAOPConnection : public QObject
     // be huge (~50 years)and meaningless as Apple products seem to
     // only send uptimes, not wall times.
     std::chrono::microseconds  m_clockSkew           {0us};
+    std::chrono::microseconds  m_clockReference      {0us};
+    double                     m_clockRate           {0.0};
+    QList<ClockSample>         m_clockSamples;
+    std::chrono::microseconds  m_timeRequestSent     {0us};
+    uint64_t                   m_timeRequestStamp    {0};
+    bool                       m_timeRequestPending  {false};
+    QTimer                    *m_timeRequestTimer    {nullptr};
 
     // audio retry timer
     QTimer         *m_audioTimer          {nullptr};
