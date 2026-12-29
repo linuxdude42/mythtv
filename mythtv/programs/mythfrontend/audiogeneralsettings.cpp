@@ -168,6 +168,9 @@ AudioConfigSettings::AudioConfigSettings()
 #if CONFIG_AUDIO_ALSA
     advancedSettings->addChild(SPDIFRateOverride());
 #endif
+#if CONFIG_AUDIO_PULSEOUTPUT
+    advancedSettings->addChild(PulseAccurateLatency());
+#endif
 
     advancedSettings->addChild(HBRPassthrough());
 
@@ -1327,6 +1330,26 @@ HostCheckBoxSetting *AudioConfigSettings::HBRPassthrough()
                        "is checked)"));
     return gc;
 }
+
+#if CONFIG_AUDIO_PULSEOUTPUT
+HostCheckBoxSetting *AudioConfigSettings::PulseAccurateLatency()
+{
+    auto *gc = new HostCheckBoxSetting("PulseAccurateLatency");
+
+    gc->setLabel(tr("Correct PulseAudio latency"));
+
+    gc->setValue(false);
+
+    gc->setHelpText(tr("PulseAudio output only, including when the server "
+                       "is PipeWire. By default, audio waiting in the "
+                       "server's buffer is counted twice, so AirPlay music "
+                       "plays early and video is shown late. If checked, "
+                       "count it once. Any audio sync offset that you have "
+                       "set may need to be changed. "
+                       "(default is not checked)"));
+    return gc;
+}
+#endif
 
 void AudioConfigSettings::setMPCMEnabled(bool flag)
 {

@@ -84,6 +84,7 @@ class AudioConfigSettings : public GroupSetting
     static HostComboBoxSetting *PassThroughOutputDevice();
     static HostCheckBoxSetting *SPDIFRateOverride();
     static HostCheckBoxSetting *HBRPassthrough();
+    static HostCheckBoxSetting *PulseAccurateLatency();
 
     bool                CheckPassthrough();
 

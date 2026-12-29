@@ -70,6 +70,10 @@ class AudioOutputPulseAudio : public AudioOutputBase
     pa_cvolume              m_volumeControl   {};
     pa_buffer_attr          m_bufferSettings  {};
     AudioOutputSettings    *m_aoSettings {nullptr};
+    bool                    m_accurateLatency {false};
+    // Protected by the PulseAudio threaded mainloop lock.
+    mutable pa_usec_t       m_lastLatency {0};
+    mutable std::chrono::steady_clock::time_point m_lastLatencyTime;
 };
 #endif
 
