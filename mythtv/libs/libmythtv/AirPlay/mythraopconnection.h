@@ -209,6 +209,7 @@ class MTV_PUBLIC MythRAOPConnection : public QObject
     int64_t         m_minFrame            {0};
     bool            m_haveMinFrame        {false};
     uint16_t        m_nextSequence        {0};
+    bool            m_haveNextSequence    {false};
     std::chrono::microseconds  m_timeLastSync        {0us};
     std::chrono::microseconds  m_flushTime           {0us};
     std::chrono::microseconds  m_lastSyncRemote      {0us};
