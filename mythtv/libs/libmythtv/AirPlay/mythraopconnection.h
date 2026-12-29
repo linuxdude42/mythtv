@@ -1,6 +1,8 @@
 #ifndef MYTHRAOPCONNECTION_H
 #define MYTHRAOPCONNECTION_H
 
+#include <vector>
+
 #include <QObject>
 #include <QMap>
 #include <QHash>
@@ -30,17 +32,10 @@ class RaopNetStream;
 
 using RawHash = QHash<QString,QString>;
 
-struct AudioData
-{
-    uint8_t    *data;
-    int32_t     length;
-    int32_t     frames;
-};
-
 struct AudioPacket
 {
-    uint16_t          seq;
-    QList<AudioData> *data;
+    uint16_t             seq;
+    std::vector<int16_t> samples; // interleaved signed 16-bit PCM
 };
 
 class MTV_PUBLIC MythRAOPConnection : public QObject
@@ -74,8 +69,8 @@ class MTV_PUBLIC MythRAOPConnection : public QObject
     void     SendResendRequest(std::chrono::milliseconds timestamp,
                                uint16_t expected, uint16_t got);
     void     ExpireResendRequests(std::chrono::milliseconds timestamp);
-    uint32_t decodeAudioPacket(uint8_t type, const QByteArray *buf,
-                               QList<AudioData> *dest);
+    bool     decodeAudioPacket(uint8_t type, const QByteArray &buf,
+                               std::vector<int16_t> &samples);
     int      ExpireAudio(std::chrono::milliseconds timestamp);
     void     ResetAudio(void);
     void     ProcessRequest(const QStringList &header,
