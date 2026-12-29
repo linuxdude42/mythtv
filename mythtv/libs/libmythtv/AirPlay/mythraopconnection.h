@@ -204,9 +204,17 @@ class MTV_PUBLIC MythRAOPConnection : public QObject
     // All stream positions (including gaps) are on the original RTP timeline.
     int64_t         m_lastSubmittedFrame  {0};
     int64_t         m_syncFrame           {0};
+    double          m_rtpRate             {0.0}; // RTP/client clock frequency difference
     int64_t         m_bufferFrames        {0};
+    int64_t         m_minFrame            {0};
+    bool            m_haveMinFrame        {false};
     uint16_t        m_nextSequence        {0};
     std::chrono::microseconds  m_timeLastSync        {0us};
+    std::chrono::microseconds  m_flushTime           {0us};
+    std::chrono::microseconds  m_lastSyncRemote      {0us};
+    bool            m_haveRemoteSync      {false};
+    bool            m_haveSync            {false};
+    bool            m_haveRealSync        {false};
     std::chrono::milliseconds  m_cardLatency         {-1ms};
     std::chrono::milliseconds  m_adjustedLatency     {-1ms};
     bool            m_audioStarted        {false};

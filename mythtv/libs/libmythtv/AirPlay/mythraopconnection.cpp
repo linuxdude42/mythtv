@@ -64,6 +64,14 @@ static constexpr size_t MAX_CLOCK_SAMPLES { 8 };
 static constexpr std::chrono::milliseconds MAX_TIME_RTT { 500ms };
 static constexpr std::chrono::seconds CLOCK_SAMPLE_AGE { 30s };
 static constexpr double MAX_CLOCK_RATE { 0.001 };
+// The oldest a SYNC packet may be before its NTP time is considered bogus
+static constexpr std::chrono::milliseconds MAX_SYNC_AGE { 2s };
+static constexpr std::chrono::milliseconds MAX_SYNC_FUTURE { 5ms };
+// Bound both queued PCM and the largest plausible sender latency.
+static constexpr std::chrono::seconds MAX_QUEUE_TIME { 10s };
+// How much audio to queue while waiting for the first SYNC packet. This is
+// the normal latency of an AirPlay stream.
+static constexpr std::chrono::milliseconds MAX_SYNC_WAIT { 2s };
 
 // All timing is relative, so use a clock that never jumps when the
 // system time is adjusted.
@@ -356,7 +364,12 @@ void MythRAOPConnection::udpDataReady(QByteArray buf, const QHostAddress& peer,
     }
 
     auto timestamp = extendTimestamp(rtptime);
-    if (timestamp < m_syncFrame)
+    // An old datagram from before RECORD/FLUSH must not establish the new
+    // sequence or alter the RTP wrap reference.
+    if (m_haveMinFrame && timestamp < m_minFrame)
+        return;
+
+    if (m_haveSync && timestamp < m_syncFrame)
     {
         LOG(VB_PLAYBACK, LOG_DEBUG, LOC +
             QString("Received packet %1 too late, ignoring")
@@ -411,19 +424,109 @@ void MythRAOPConnection::udpDataReady(QByteArray buf, const QHostAddress& peer,
 
 void MythRAOPConnection::ProcessSync(const QByteArray &buf)
 {
+    auto arrival = clockNow<std::chrono::microseconds>();
     if (static_cast<size_t>(buf.size()) < SYNC_PACKET_SIZE)
         return;
 
     const char *req = buf.constData();
-    uint32_t current = qFromBigEndian<uint32_t>(req + 4);
-    uint32_t next = qFromBigEndian<uint32_t>(req + 16);
+    auto flags = qFromBigEndian<uint16_t>(req + 2);
+    auto current = qFromBigEndian<uint32_t>(req + 4);
+    auto next = qFromBigEndian<uint32_t>(req + 16);
     // Subtract in the 32-bit RTP domain before extending the timestamps.
     int64_t latency = static_cast<uint32_t>(next - current);
+    if (latency > timeToFrames(MAX_QUEUE_TIME))
+        return;
     int64_t nextFrame = extendTimestamp(next);
+    int64_t syncFrame = nextFrame - latency;
+    auto sec = qFromBigEndian<uint32_t>(req + 8);
+    auto ticks = qFromBigEndian<uint32_t>(req + 12);
+    bool haveRemote = sec != 0 || ticks != 0;
+    auto remote = NTPToLocal(sec, ticks);
+    if (m_haveRemoteSync && (!haveRemote || remote <= m_lastSyncRemote))
+        return; // duplicate or reordered SYNC
+
+    auto sent = arrival;
+    bool mapped = false;
+    if (haveRemote && !m_clockSamples.isEmpty() &&
+        arrival - m_clockSamples.last().measured < CLOCK_SAMPLE_AGE)
+    {
+        auto candidate = ClientTimeToLocal(remote);
+        if (candidate > arrival + MAX_SYNC_FUTURE || arrival - candidate > MAX_SYNC_AGE)
+        {
+            // Never undo a valid reference by accepting an implausible
+            // mapped timestamp as though it had been sent on arrival.
+            // Also ignore a packet sent before the last FLUSH.
+            if (m_haveRealSync ||
+                (m_haveRemoteSync && candidate < m_flushTime - m_networkLatency - 10ms))
+                return;
+        }
+        else
+        {
+            sent = candidate;
+            mapped = true;
+        }
+    }
+    else if (m_haveRealSync && m_haveRemoteSync && haveRemote)
+    {
+        // Hold over the last anchor if the timing socket stops responding.
+        auto remoteElapsed = (remote - m_lastSyncRemote).count();
+        auto candidate = m_timeLastSync + std::chrono::microseconds(
+            std::llround(remoteElapsed / (1.0 + m_clockRate)));
+        if (candidate <= arrival + MAX_SYNC_FUTURE && arrival - candidate <= MAX_SYNC_AGE)
+        {
+            sent = candidate;
+            mapped = true;
+        }
+    }
+    if (m_haveRealSync && sent <= m_timeLastSync)
+        return;
+    // Sent before the last FLUSH, but not processed until after it.
+    if (mapped && sent < m_flushTime - m_networkLatency - 10ms)
+        return;
+
+    bool discontinuity = m_haveRealSync &&
+        std::abs(syncFrame - targetFrame(sent)) > timeToFrames(MAX_QUEUE_TIME);
+    // The RECORD/FLUSH fence rejects old UDP packets, but must not prevent
+    // recovery from a new, independently timed RTP epoch.
+    if (m_haveMinFrame && nextFrame < m_minFrame &&
+        !(discontinuity && mapped))
+        return;
+
+    // A real SYNC supersedes an artificial startup reference immediately.
+    if (m_haveSync && !m_haveRealSync)
+    {
+        m_audioStarted = false;
+    }
+    else if (discontinuity)
+    {
+        LOG(VB_PLAYBACK, LOG_WARNING, LOC + "RTP discontinuity, resetting audio");
+        ResetAudio();
+        m_streamingStarted = false;
+        m_haveMinFrame = false;
+        m_haveRtpFrame = false;
+        m_rtpRate = 0.0;
+    }
+    else if (m_haveRealSync && m_haveRemoteSync && haveRemote)
+    {
+        // Estimate the RTP frequency relative to the client's NTP clock.
+        // Using remote intervals avoids measuring network-arrival jitter.
+        auto elapsed = remote - m_lastSyncRemote;
+        if (elapsed >= 500ms && elapsed <= MAX_QUEUE_TIME)
+        {
+            double nominal = elapsed.count() * (m_frameRate / 1000000.0);
+            double rate = ((syncFrame - m_syncFrame) / nominal) - 1.0;
+            if (std::abs(rate) <= MAX_CLOCK_RATE)
+                m_rtpRate += (rate - m_rtpRate) / 4.0;
+        }
+    }
 
     noteRtpFrame(nextFrame);
-    m_syncFrame = nextFrame - latency;
+    m_syncFrame = syncFrame;
     m_bufferFrames = latency;
+    m_timeLastSync = sent;
+    m_haveSync = m_haveRealSync = true;
+    m_haveRemoteSync = haveRemote;
+    m_lastSyncRemote = remote;
 
     if (static_cast<int32_t>(current - m_progressStart) > 0)
     {
@@ -431,11 +534,10 @@ void MythRAOPConnection::ProcessSync(const QByteArray &buf)
         SendNotification(true);
     }
 
-    m_timeLastSync = clockNow<std::chrono::microseconds>();
-
     LOG(VB_PLAYBACK, LOG_DEBUG, LOC +
-        QString("SYNC cur:%1 next:%2 latency=%3 frames")
-        .arg(m_syncFrame).arg(nextFrame).arg(latency));
+        QString("SYNC flags=%1 cur:%2 next:%3 latency=%4 frames age=%5us")
+        .arg(flags).arg(syncFrame).arg(nextFrame).arg(latency)
+        .arg((arrival - sent).count()));
 
     int64_t delay = m_audioQueue.size() * m_framesPerPacket;
     int64_t currentLatency = 0;
@@ -635,6 +737,8 @@ void MythRAOPConnection::ProcessTimeResponse(const QByteArray &buf)
     {
         m_clockSamples.clear();
         m_clockRate = 0.0;
+        m_rtpRate = 0.0;
+        m_haveRemoteSync = false;
     }
     m_clockSamples.append({ .latency=latency, .skew=skew, .measured=measured });
     if (static_cast<size_t>(m_clockSamples.size()) > MAX_CLOCK_SAMPLES)
@@ -680,6 +784,17 @@ void MythRAOPConnection::ProcessTimeResponse(const QByteArray &buf)
     m_networkLatency = best->latency;
     m_clockSkew = best->skew;
     m_clockReference = best->measured;
+
+    // The last SYNC packet must agree with the new clock model. Otherwise the
+    // client's clock was changed, and new SYNC packets may look like old ones.
+    if (m_haveRemoteSync &&
+        std::chrono::abs(ClientTimeToLocal(m_lastSyncRemote) - m_timeLastSync) > MAX_SYNC_AGE)
+    {
+        m_clockRate = 0.0;
+        m_rtpRate = 0.0;
+        m_haveRemoteSync = false;
+    }
+
     LOG(VB_PLAYBACK, LOG_DEBUG, LOC +
         QString("Network latency: %1us clock skew: %2us rate: %3ppm")
         .arg(m_networkLatency.count()).arg(m_clockSkew.count())
@@ -882,6 +997,23 @@ void MythRAOPConnection::ProcessAudio()
 {
     if (!m_streamingStarted || !m_audio)
         return;
+
+    if (!m_haveSync)
+    {
+        // Don't know when to play anything yet. SYNC packets use a different
+        // socket, so audio may well arrive first.
+        if (m_audioQueue.isEmpty() ||
+            m_audioQueue.lastKey() - m_audioQueue.firstKey() + m_framesPerPacket <
+                timeToFrames(MAX_SYNC_WAIT))
+            return;
+        LOG(VB_PLAYBACK, LOG_WARNING, LOC +
+            "No SYNC packet received, starting playback without one.");
+        // Start with lead-in time, not by declaring the first packet overdue.
+        m_syncFrame = m_audioQueue.firstKey() - timeToFrames(AUDIOCARD_BUFFER);
+        m_timeLastSync = clockNow<std::chrono::microseconds>();
+        m_haveSync = true;
+        m_haveRealSync = false;
+    }
 
     if (m_audio->IsPaused())
     {
@@ -1591,6 +1723,7 @@ void MythRAOPConnection::ProcessRequest(const QStringList &header,
             m_networkLatency = 0us;
             m_clockReference = 0us;
             m_clockRate = 0.0;
+            m_rtpRate = 0.0;
             m_timeRequestPending = false;
             SendTimeRequest();
             m_timeRequestTimer->start(TIME_REQUEST_INTERVAL);
@@ -1606,7 +1739,9 @@ void MythRAOPConnection::ProcessRequest(const QStringList &header,
         if (gotRTP)
         {
             m_nextSequence  = RTPseq;
-            noteRtpFrame(extendTimestamp(RTPtimestamp));
+            m_minFrame = extendTimestamp(RTPtimestamp);
+            m_haveMinFrame = true;
+            noteRtpFrame(m_minFrame);
         }
 
         // Report the audio card latency, in frames
@@ -1625,15 +1760,23 @@ void MythRAOPConnection::ProcessRequest(const QStringList &header,
         *m_textStream << "RTP-Info: rtptime=" << QString::number(static_cast<uint32_t>(timestamp))
                       << "\r\n";
 
+        m_haveMinFrame = gotRTP;
         if (gotRTP)
         {
             m_nextSequence = RTPseq;
+            m_minFrame = extendTimestamp(RTPtimestamp);
             // A seek may legitimately move the RTP reference backwards.
-            m_lastFrame = extendTimestamp(RTPtimestamp);
+            m_lastFrame = m_minFrame;
             m_haveRtpFrame = true;
-            m_syncFrame = m_lastFrame - m_bufferFrames;
         }
         m_streamingStarted = false;
+        // Resetting the audio may take a while, so get the time before that.
+        m_flushTime = clockNow<std::chrono::microseconds>();
+        // The next SYNC packet will say when to start playing again
+        m_haveSync = m_haveRealSync = false;
+        // FLUSH changes the RTP epoch, not the client clock. Keep the
+        // remote timestamp fence to reject delayed pre-FLUSH SYNCs.
+        m_bufferFrames = 0;
         ResetAudio();
     }
     else if (option == "SET_PARAMETER")
@@ -1902,7 +2045,15 @@ int64_t MythRAOPConnection::timeToFrames(std::chrono::microseconds duration) con
 
 int64_t MythRAOPConnection::targetFrame(std::chrono::microseconds now) const
 {
-    return m_syncFrame + timeToFrames(now - m_timeLastSync);
+    auto elapsed = now - m_timeLastSync;
+    if (!m_haveRealSync || !m_haveRemoteSync)
+        return m_syncFrame + timeToFrames(elapsed);
+
+    // RTP ticks follow the audio clock, not necessarily the client's NTP
+    // clock. Compose the two independently estimated frequency ratios.
+    double frames = elapsed.count() * (m_frameRate / 1000000.0) *
+        (1.0 + m_rtpRate) * (1.0 + m_clockRate);
+    return m_syncFrame + static_cast<int64_t>(frames);
 }
 
 /**
