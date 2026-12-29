@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cstring>
 #include <thread>
 #include <utility>
 
@@ -1036,6 +1037,73 @@ void MythRAOPConnection::ProcessRequest(const QStringList &header,
             return;
         }
     }
+    // Validate the SDP before sending a successful response or changing the
+    // audio format. The output code can only handle S16 stereo.
+    if (option == "ANNOUNCE")
+    {
+        QList<int> params;
+        bool valid = false;
+        QStringList lines = splitLines(content);
+        for (const QString &line : std::as_const(lines))
+        {
+            if (!line.startsWith("a=fmtp:"))
+                continue;
+            const auto fields = line.mid(7).simplified().split(' ');
+            if (!params.isEmpty() || fields.size() != 12)
+            {
+                valid = false;
+                break;
+            }
+            valid = true;
+            for (const QString &field : fields)
+            {
+                bool ok = false;
+                int value = field.toInt(&ok);
+                if (!ok || value < 0)
+                {
+                    valid = false;
+                    break;
+                }
+                params.append(value);
+            }
+            if (!valid)
+                break;
+        }
+
+        // Keep the worst-case uncompressed S16 stereo packet (plus ALAC
+        // framing) within the decoder's payload buffer. At least 216 frames
+        // fit ten seconds of 44.1kHz audio in the 2048-packet queue.
+        static constexpr int kMinFrames { 216 };
+        static constexpr int kMaxFrames { (MAX_PAYLOAD_SIZE - 64) / 4 };
+        if (!valid || params.size() != 12 ||
+            params.at(0) != AUDIO_DATA ||
+            params.at(1) < kMinFrames || params.at(1) > kMaxFrames ||
+            params.at(2) != 0 || params.at(3) != 16 ||
+            params.at(4) > 255 || params.at(5) > 255 ||
+            params.at(6) > 31 || params.at(7) != 2 ||
+            params.at(8) > UINT16_MAX || params.at(11) != 44100)
+        {
+            LOG(VB_PLAYBACK, LOG_ERR, LOC + "Invalid or unsupported ALAC format");
+            *m_textStream << "RTSP/1.0 415 Unsupported Media Type\r\n";
+            QString response;
+            FinishResponse(m_textStream, m_socket, option, tags["CSeq"], response);
+            return;
+        }
+
+        m_audioFormat     = params;
+        m_framesPerPacket = params.at(1);
+        m_sampleSize      = params.at(3);
+        m_channels        = params.at(7);
+        m_frameRate       = params.at(11);
+    }
+    else if (option == "SETUP" && m_audioFormat.isEmpty())
+    {
+        *m_textStream << "RTSP/1.0 455 Method Not Valid in This State\r\n";
+        QString response;
+        FinishResponse(m_textStream, m_socket, option, tags["CSeq"], response);
+        return;
+    }
+
     *m_textStream << "RTSP/1.0 200 OK\r\n";
 
     if (tags.contains("Apple-Challenge"))
@@ -1163,6 +1231,8 @@ void MythRAOPConnection::ProcessRequest(const QStringList &header,
     }
     else if (option == "ANNOUNCE")
     {
+        m_sessionKey.clear();
+        m_aesIV.clear();
         QStringList lines = splitLines(content);
         for (const QString& line : std::as_const(lines))
         {
@@ -1221,22 +1291,7 @@ void MythRAOPConnection::ProcessRequest(const QStringList &header,
                     QString("AESIV: %1 (base64 decoded size %2)")
                     .arg(aesiv).arg(m_aesIV.size()));
             }
-            else if (line.startsWith("a=fmtp:"))
-            {
-                m_audioFormat.clear();
-                QString format = line.mid(7).trimmed();
-                QList<QString> formats = format.split(' ');
-                for (const QString& fmt : std::as_const(formats))
-                    m_audioFormat.append(fmt.toInt());
 
-                for (int fmt : std::as_const(m_audioFormat))
-                    LOG(VB_PLAYBACK, LOG_DEBUG, LOC +
-                        QString("Audio parameter: %1").arg(fmt));
-                m_framesPerPacket = m_audioFormat.at(1);
-                m_sampleSize      = m_audioFormat.at(3);
-                m_channels        = m_audioFormat.at(7);
-                m_frameRate       = m_audioFormat.at(11);
-            }
         }
     }
     else if (option == "SETUP")
@@ -1733,51 +1788,57 @@ bool MythRAOPConnection::CreateDecoder(void)
 {
     DestroyDecoder();
 
-    // create an ALAC decoder
+    if (m_audioFormat.size() != 12)
+        return false;
+
     m_codec = avcodec_find_decoder(AV_CODEC_ID_ALAC);
     if (!m_codec)
     {
-        LOG(VB_PLAYBACK, LOG_ERR, LOC
-            + "Failed to create ALAC decoder- going silent...");
+        LOG(VB_PLAYBACK, LOG_ERR, LOC + "Failed to find ALAC decoder");
         return false;
     }
 
     m_codecContext = avcodec_alloc_context3(m_codec);
-    if (m_codecContext)
+    if (!m_codecContext)
     {
-        auto *extradata = new unsigned char[36];
-        memset(extradata, 0, 36);
-        if (m_audioFormat.size() < 12)
-        {
-            LOG(VB_PLAYBACK, LOG_ERR, LOC +
-                "Creating decoder but haven't seen audio format.");
-        }
-        else
-        {
-            uint32_t fs = m_audioFormat.at(1); // frame size
-            extradata[12] = (fs >> 24) & 0xff;
-            extradata[13] = (fs >> 16) & 0xff;
-            extradata[14] = (fs >> 8)  & 0xff;
-            extradata[15] = fs & 0xff;
-            extradata[16] = m_channels;       // channels
-            extradata[17] = m_audioFormat.at(3); // sample size
-            extradata[18] = m_audioFormat.at(4); // rice_historymult
-            extradata[19] = m_audioFormat.at(5); // rice_initialhistory
-            extradata[20] = m_audioFormat.at(6); // rice_kmodifier
-        }
-        m_codecContext->extradata = extradata;
-        m_codecContext->extradata_size = 36;
-        m_codecContext->ch_layout.nb_channels = m_channels;
-        if (avcodec_open2(m_codecContext, m_codec, nullptr) < 0)
-        {
-            LOG(VB_PLAYBACK, LOG_ERR, LOC +
-                "Failed to open ALAC decoder - going silent...");
-            DestroyDecoder();
-            return false;
-        }
-        LOG(VB_PLAYBACK, LOG_DEBUG, LOC + "Opened ALAC decoder.");
-        m_codecContext->sample_rate = m_audioFormat.at(11); // sampleRate
+        DestroyDecoder();
+        return false;
     }
+
+    // FFmpeg owns extradata and requires zero padding after the atom.
+    static constexpr int kExtraDataSize { 36 };
+    auto *extradata = static_cast<uint8_t *>(
+        av_mallocz(kExtraDataSize + AV_INPUT_BUFFER_PADDING_SIZE));
+    if (!extradata)
+    {
+        DestroyDecoder();
+        return false;
+    }
+    qToBigEndian<uint32_t>(kExtraDataSize, extradata);
+    qToBigEndian<uint32_t>(0x616c6163, extradata + 4); // "alac"
+    qToBigEndian<uint32_t>(m_framesPerPacket, extradata + 12);
+    extradata[16] = m_audioFormat.at(2); // compatible version
+    extradata[17] = m_sampleSize;
+    extradata[18] = m_audioFormat.at(4); // rice_historymult
+    extradata[19] = m_audioFormat.at(5); // rice_initialhistory
+    extradata[20] = m_audioFormat.at(6); // rice_kmodifier
+    extradata[21] = m_channels;
+    qToBigEndian<uint16_t>(m_audioFormat.at(8), extradata + 22);
+    qToBigEndian<uint32_t>(m_audioFormat.at(9), extradata + 24);
+    qToBigEndian<uint32_t>(m_audioFormat.at(10), extradata + 28);
+    qToBigEndian<uint32_t>(m_frameRate, extradata + 32);
+    m_codecContext->extradata = extradata;
+    m_codecContext->extradata_size = kExtraDataSize;
+    m_codecContext->sample_rate = m_frameRate;
+    av_channel_layout_default(&m_codecContext->ch_layout, m_channels);
+    if (avcodec_open2(m_codecContext, m_codec, nullptr) < 0)
+    {
+        LOG(VB_PLAYBACK, LOG_ERR, LOC +
+            "Failed to open ALAC decoder - going silent...");
+        DestroyDecoder();
+        return false;
+    }
+    LOG(VB_PLAYBACK, LOG_DEBUG, LOC + "Opened ALAC decoder.");
 
     return true;
 }
