@@ -1419,7 +1419,7 @@ void MythRAOPConnection::ProcessRequest(const QStringList &header,
         // Calculate audio card latency
         if (m_cardLatency > 0ms)
         {
-            *m_textStream << QString("Audio-Latency: %1")
+            *m_textStream << QString("Audio-Latency: %1\r\n")
                 .arg((m_cardLatency+m_networkLatency).count());
         }
     }
@@ -1434,7 +1434,8 @@ void MythRAOPConnection::ProcessRequest(const QStringList &header,
         // determine RTP timestamp of last sample played
         std::chrono::milliseconds timestamp = m_audioStarted && m_audio ?
             m_audio->GetAudiotime() : m_lastTimestamp;
-        *m_textStream << "RTP-Info: rtptime=" << QString::number(MsToFrame(timestamp));
+        *m_textStream << "RTP-Info: rtptime=" << QString::number(MsToFrame(timestamp))
+                      << "\r\n";
         m_streamingStarted = false;
         ResetAudio();
     }
