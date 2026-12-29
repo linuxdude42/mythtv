@@ -78,6 +78,7 @@ class AudioOutputBase : public AudioOutput, public MThread
 
     void Reset(void) override; // AudioOutput
     void Discard(void) override; // AudioOutput
+    bool EnablePartialWrites(void) override; // AudioOutput
 
     // timecode is in milliseconds.
     bool AddFrames(void *buffer, int frames, std::chrono::milliseconds timecode) override; // AudioOutput
@@ -128,6 +129,7 @@ class AudioOutputBase : public AudioOutput, public MThread
     virtual void CloseDevice(void) = 0;
     virtual void WriteAudio(unsigned char *aubuf, int size) = 0;
     virtual void DiscardDeviceAudio(void) {}
+    virtual bool SupportsPartialWrites(void) const { return false; }
     /**
      * Return the size in bytes of frames currently in the audio buffer adjusted
      * with the audio playback latency
@@ -252,6 +254,7 @@ class AudioOutputBase : public AudioOutput, public MThread
     QMutex            m_deviceWriteLock;
     // The lock isn't fair, so ask the output thread to leave it for Discard().
     std::atomic_bool  m_discardPending {false};
+    std::atomic_bool  m_allowPartialWrites {false};
 
     /**
      *  must hold avsync_lock to read or write 'audiotime' and
