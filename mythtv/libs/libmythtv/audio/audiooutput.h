@@ -98,6 +98,8 @@ class MTV_PUBLIC AudioOutput : public VolumeBase, public MythObservable
     // Unlike Reset(), discard samples already submitted to the device if
     // the backend supports it. For stream discontinuities, not ordinary seeks.
     virtual void Discard(void) { Reset(); }
+    // Real-time PCM sources can opt in to writing incomplete fragments.
+    virtual bool EnablePartialWrites(void) { return false; }
 
         /**
          * Add frames to the audiobuffer for playback

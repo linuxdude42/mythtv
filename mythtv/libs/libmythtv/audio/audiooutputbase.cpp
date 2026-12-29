@@ -1280,6 +1280,14 @@ void AudioOutputBase::Reset()
     prepareVisuals();
 }
 
+bool AudioOutputBase::EnablePartialWrites()
+{
+    if (!SupportsPartialWrites() || m_passthru || m_enc)
+        return false;
+    m_allowPartialWrites = true;
+    return true;
+}
+
 void AudioOutputBase::Discard()
 {
     m_discardPending = true;
@@ -2043,8 +2051,17 @@ void AudioOutputBase::OutputAudioLoop(void)
         /* do audio output */
         int ready = audioready();
 
-        // wait for the buffer to fill with enough to play
-        if (m_fragmentSize > ready)
+        int writeSize = m_fragmentSize;
+        // AirPlay is a real-time PCM source. Don't strand its final samples
+        // in the ring while waiting for a full device fragment.
+        if (m_allowPartialWrites && !m_passthru && !m_enc && m_outputBytesPerFrame > 0)
+        {
+            writeSize = std::min(writeSize, ready);
+            writeSize -= writeSize % m_outputBytesPerFrame;
+        }
+
+        // Other sources/backends retain the full-fragment behavior.
+        if (writeSize <= 0 || writeSize > ready)
         {
             if (ready > 0)  // only log if we're sending some audio
             {
@@ -2067,11 +2084,11 @@ void AudioOutputBase::OutputAudioLoop(void)
         QMutexLocker lock(&m_deviceWriteLock);
         m_resetActive.TestAndDeref();
         volatile uint next_raud = m_raud;
-        if (GetAudioData(fragment, m_fragmentSize, true, &next_raud))
+        if (GetAudioData(fragment, writeSize, true, &next_raud))
         {
             if (!m_resetActive.TestAndDeref())
             {
-                WriteAudio(fragment, m_fragmentSize);
+                WriteAudio(fragment, writeSize);
                 if (!m_resetActive.TestAndDeref())
                     m_raud = next_raud;
             }

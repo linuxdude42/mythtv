@@ -27,6 +27,7 @@ class AudioOutputALSA : public AudioOutputBase
     void CloseDevice(void) override; // AudioOutputBase
     void WriteAudio(unsigned char *aubuf, int size) override; // AudioOutputBase
     void DiscardDeviceAudio(void) override; // AudioOutputBase
+    bool SupportsPartialWrites(void) const override { return true; }
     int  GetBufferedOnSoundcard(void) const override; // AudioOutputBase
     AudioOutputSettings* GetOutputSettings(bool passthrough) override; // AudioOutputBase
 
