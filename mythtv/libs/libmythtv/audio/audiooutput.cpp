@@ -37,6 +37,9 @@
 #if CONFIG_AUDIO_JACK
 #include "audiooutputjack.h"
 #endif
+#if CONFIG_AUDIO_PIPEWIRE
+#include "audiooutputpipewire.h"
+#endif
 #if CONFIG_AUDIO_PULSEOUTPUT
 #include "audiooutputpulse.h"
 #endif
@@ -128,6 +131,16 @@ AudioOutput *AudioOutput::OpenAudio(AudioSettings &settings,
                                  "but PulseAudio support is not compiled in!");
         return nullptr;
 #endif // CONFIG_AUDIO_PULSEOUTPUT
+    }
+    if (main_device.startsWith("PipeWire:"))
+    {
+#if CONFIG_AUDIO_PIPEWIRE
+        return new AudioOutputPipeWire(settings);
+#else
+        LOG(VB_GENERAL, LOG_ERR, "Audio output device is set to PipeWire "
+                                 "but PipeWire support is not compiled in!");
+        return nullptr;
+#endif // CONFIG_AUDIO_PIPEWIRE
     }
     if (main_device.startsWith("NULL"))
     {
@@ -399,6 +412,40 @@ static void fillSelectionsFromDir(const QDir &dir,
 }
 #endif
 
+/**
+ * Remove the devices that the user doesn't want to see.
+ *
+ * \param devices The result of GetOutputList.
+ * \param current The device in use.  This is never removed.
+ * \param hideOld Hide ALSA and PulseAudio if PipeWire is running on this host.
+ *                They end up at the same outputs.
+ * \param showRemote Show PipeWire outputs that are on another system.
+ */
+AudioOutput::ADCVect AudioOutput::FilterOutputList(const ADCVect &devices,
+                                                   const QString &current,
+                                                   bool hideOld,
+                                                   bool showRemote)
+{
+    // PipeWire's outputs are only in the list if its server answered.  The
+    // server may be running only for video, in which case the default is the
+    // only entry and the other devices are still needed.
+    bool pipewire = std::ranges::any_of(devices, [](const auto & device)
+        { return device.m_name.startsWith("PipeWire:") &&
+                 device.m_name != "PipeWire:default"; });
+
+    ADCVect result;
+    for (const auto & device : devices)
+    {
+        const QString &name = device.m_name;
+        bool old = name.startsWith("ALSA:") || name.startsWith("PulseAudio:");
+        bool hide = (hideOld && pipewire && old) || (device.m_remote && !showRemote);
+        if (hide && name != current)
+            continue;
+        result.append(device);
+    }
+    return result;
+}
+
 AudioOutput::ADCVect* AudioOutput::GetOutputList(void)
 {
     auto *list = new ADCVect;
@@ -522,6 +569,25 @@ AudioOutput::ADCVect* AudioOutput::GetOutputList(void)
 #if CONFIG_AUDIO_PULSE
     if (pasuspended)
         PulseHandler::Suspend(PulseHandler::kPulseResume);
+#endif
+
+#if CONFIG_AUDIO_PIPEWIRE
+    AudioOutputPipeWire::DeviceList devices = AudioOutputPipeWire::GetDevices();
+    for (auto & [name, desc, remote] : devices)
+    {
+        auto *adc = GetAudioDeviceConfig(name, desc);
+        if (adc)
+        {
+            // Names can be too long to fit on the screen.  Descriptions are
+            // shorter, but identical devices have the same one.
+            auto samedesc = [&desc](const auto & device){ return device.m_desc == desc; };
+            if (name != "PipeWire:default" && std::ranges::count_if(devices, samedesc) == 1)
+                adc->m_label = "PipeWire: " + desc;
+            adc->m_remote = remote;
+            list->append(*adc);
+            delete adc;
+        }
+    }
 #endif
 
 #if CONFIG_AUDIO_PULSEOUTPUT

@@ -82,6 +82,7 @@ option(ENABLE_ALSA "Enable ALSA audio support." ON)
 option(ENABLE_AUDIO_ALSA "Enable ALSA audio support" ON)
 option(ENABLE_AUDIO_JACK "Enable JACK audio support" ON)
 option(ENABLE_AUDIO_OSS "Enable OSS audio support" ON)
+option(ENABLE_AUDIO_PIPEWIRE "Enable PipeWire audio output support" ON)
 option(ENABLE_AUDIO_PULSE "Enable PulseAudio audio support" ON)
 option(ENABLE_AUDIO_PULSEOUTPUT "Enable PulseAudio audio output support" ON)
 

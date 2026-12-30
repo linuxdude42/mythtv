@@ -37,6 +37,8 @@ class MTV_PUBLIC AudioOutput : public VolumeBase, public MythObservable
       public:
         QString             m_name;
         QString             m_desc;
+        QString             m_label;
+        bool                m_remote {false};
         AudioOutputSettings m_settings;
         AudioDeviceConfig(void) :
             m_settings(AudioOutputSettings(true)) { };
@@ -44,6 +46,8 @@ class MTV_PUBLIC AudioOutput : public VolumeBase, public MythObservable
                           QString desc) :
             m_name(std::move(name)), m_desc(std::move(desc)),
             m_settings(AudioOutputSettings(true)) { };
+        /// The text to show the user.  Always save m_name in the settings.
+        QString Label(void) const { return m_label.isEmpty() ? m_name : m_label; }
         AudioDeviceConfig(const AudioDeviceConfig &) = default;
         AudioDeviceConfig(AudioDeviceConfig &&) = default;
         AudioDeviceConfig &operator= (const AudioDeviceConfig &) = default;
@@ -56,6 +60,8 @@ class MTV_PUBLIC AudioOutput : public VolumeBase, public MythObservable
 
     static void Cleanup(void);
     static ADCVect* GetOutputList(void);
+    static ADCVect FilterOutputList(const ADCVect &devices, const QString &current,
+                                    bool hideOld, bool showRemote);
     static AudioDeviceConfig* GetAudioDeviceConfig(
         QString &name, const QString &desc, bool willsuspendpa = false);
 

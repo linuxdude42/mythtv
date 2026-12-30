@@ -124,6 +124,7 @@ Advanced options (experts only):
   --disable-audio-oss      disable OSS audio support
   --disable-audio-alsa     disable ALSA audio support
   --disable-audio-jack     disable JACK audio support
+  --disable-audio-pipewire disable PipeWire audio output support
   --disable-audio-pulseoutput disable PulseAudio audio output support
   --enable-valgrind        disables timeouts for valgrind memory debugging
   --disable-lirc           disable lirc support (Infrared Remotes)
@@ -1619,6 +1620,7 @@ MYTHTV_CONFIG_LIST='
 '
 
 MYTHTV_LIST='
+    audio_pipewire
     audio_pulse
     audio_pulseoutput
     audio_alsa
@@ -1996,6 +1998,7 @@ set_default sws_max_filter_size
 CONFIG_INCLUDEPATH=""
 PROFILEFLAGS=""
 
+audio_pipewire="default"
 audio_pulse="default"
 audio_pulseoutput="default"
 audio_alsa="default"
@@ -4873,6 +4876,12 @@ enabled alsa && check_lib alsa alsa/asoundlib.h snd_pcm_htimestamp -lasound
 
 enabled jack && use_pkg_config libjack jack jack/jack.h jack_port_get_latency_range && enable audio_jack || disable audio_jack
 
+# PipeWire probe
+! disabled audio_pipewire &&
+    use_pkg_config libpipewire "libpipewire-0.3 >= 0.3.50" pipewire/pipewire.h pw_stream_get_time_n &&
+    enable  audio_pipewire ||
+    disable audio_pipewire
+
 # PulseAudio probe
 ! disabled audio_pulse &&
     check_lib pulse pulse/version.h pa_get_library_version -lpulse &&
@@ -6088,6 +6097,7 @@ fi
 
 if enabled frontend; then
   echo "# Sound Output Support"
+  echo "PipeWire support          ${audio_pipewire-no}"
   echo "PulseAudio support        ${audio_pulseoutput-no}"
   echo "OSS support               ${audio_oss-no}"
   echo "ALSA support              ${audio_alsa-no}"
@@ -6386,6 +6396,7 @@ echo "SYSROOT=$sysroot" >> $TMPMAK
 enabled audio_alsa        && append CCONFIG "using_alsa"
 enabled audio_jack        && append CCONFIG "using_jack"
 enabled audio_oss         && append CCONFIG "using_oss"
+enabled audio_pipewire    && append CCONFIG "using_pipewire"
 enabled audio_pulse       && append CCONFIG "using_pulse"
 enabled audio_pulseoutput && append CCONFIG "using_pulseoutput"
 

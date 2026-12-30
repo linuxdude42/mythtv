@@ -162,11 +162,14 @@ void AudioSetupWizard::Init(void)
             delete adc;
         }
     }
-    for (const auto & ao : std::as_const(*m_outputlist))
+    const AudioOutput::ADCVect visible = AudioOutput::FilterOutputList(
+        *m_outputlist, current,
+        gCoreContext->GetBoolSetting("AudioHideOldDevices", false),
+        gCoreContext->GetBoolSetting("PipeWireShowRemote", false));
+    for (const auto & ao : visible)
     {
-        QString name = ao.m_name;
-        auto *output = new MythUIButtonListItem(m_audioDeviceButtonList, name);
-        output->SetData(name);
+        auto *output = new MythUIButtonListItem(m_audioDeviceButtonList, ao.Label());
+        output->SetData(ao.m_name);
     }
     if (found)
     {
@@ -174,7 +177,7 @@ void AudioSetupWizard::Init(void)
     }
 
     m_maxspeakers = gCoreContext->GetNumSetting("MaxChannels", 2);
-    m_lastAudioDevice = m_audioDeviceButtonList->GetItemCurrent()->GetText();
+    m_lastAudioDevice = m_audioDeviceButtonList->GetItemCurrent()->GetData().toString();
 
     // Update list for default audio device
     UpdateCapabilities();
@@ -187,7 +190,7 @@ void AudioSetupWizard::Init(void)
 
 AudioOutputSettings AudioSetupWizard::UpdateCapabilities(bool restore, bool AC3)
 {
-    QString out = m_audioDeviceButtonList->GetItemCurrent()->GetText();
+    QString out = m_audioDeviceButtonList->GetItemCurrent()->GetData().toString();
     int max_speakers = 8;
     int realmax_speakers = 8;
 
@@ -351,7 +354,7 @@ void AudioSetupWizard::save(void)
     gCoreContext->SaveSetting("MaxChannels", channels);
 
     QString device =
-        m_audioDeviceButtonList->GetItemCurrent()->GetText();
+        m_audioDeviceButtonList->GetItemCurrent()->GetData().toString();
     gCoreContext->SaveSetting("AudioOutputDevice", device);
 
     bool ac3State = (m_ac3Check->GetCheckState() == MythUIStateType::Full);
@@ -401,7 +404,7 @@ void AudioSetupWizard::toggleSpeakers(void)
     }
 
     AudioOutputSettings settings = UpdateCapabilities(false);
-    QString out = m_audioDeviceButtonList->GetItemCurrent()->GetText();
+    QString out = m_audioDeviceButtonList->GetItemCurrent()->GetData().toString();
     int channels = m_speakerNumberButtonList->GetItemCurrent()->GetData().toInt();
 
     m_testThread =

@@ -519,6 +519,13 @@ if(ENABLE_AUDIO_OSS)
   endif()
 endif()
 
+# pipewire: fedora:pipewire-devel debian:libpipewire-0.3-dev
+if(ENABLE_AUDIO_PIPEWIRE)
+  pkg_check_modules(PIPEWIRE "libpipewire-0.3>=0.3.50" IMPORTED_TARGET)
+  add_build_config(PkgConfig::PIPEWIRE "pipewire")
+  set(CONFIG_AUDIO_PIPEWIRE ${PIPEWIRE_FOUND})
+endif()
+
 # pulseaudio: fedora:pulseaudio-libs-devel debian:libpulse-dev
 if(ENABLE_AUDIO_PULSE)
   # Can't call find_package("PulseAudio") on OSX.
