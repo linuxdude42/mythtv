@@ -295,6 +295,11 @@ using_oss {
     HEADERS += audio/audiooutputoss.h
 }
 
+using_pipewire {
+    HEADERS += audio/audiooutputpipewire.h
+    SOURCES += audio/audiooutputpipewire.cpp
+}
+
 using_pulse {
     HEADERS += audio/audiopulsehandler.h
     SOURCES += audio/audiopulsehandler.cpp

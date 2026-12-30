@@ -2,6 +2,7 @@
 // -*- Mode: c++ -*-
 
 // Standard UNIX C headers
+#include <algorithm>
 #include <chrono> // for milliseconds
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -48,6 +49,8 @@ AudioDeviceComboBox::AudioDeviceComboBox(AudioConfigSettings *parent) :
     QString dflt = "ALSA:default";
 #elif CONFIG_AUDIO_PULSEOUTPUT
     QString dflt = "PulseAudio:default";
+#elif CONFIG_AUDIO_PIPEWIRE
+    QString dflt = "PipeWire:default";
 #elif defined(Q_OS_DARWIN)
     QString dflt = "CoreAudio:";
 #elif defined(Q_OS_WINDOWS)
@@ -71,7 +74,7 @@ void AudioDeviceComboBox::edit(MythScreenType * screen)
 
 void AudioDeviceComboBox::AudioRescan()
 {
-    AudioOutput::ADCVect &vect = m_parent->AudioDeviceVect();
+    const AudioOutput::ADCVect vect = m_parent->VisibleDevices();
 
     if (vect.empty())
         return;
@@ -80,11 +83,13 @@ void AudioDeviceComboBox::AudioRescan()
     clearSelections();
 
     // Adding the current value first avoids marking the setting as changed
-    addSelection(value, value, true);
-    for (const auto & it : std::as_const(vect))
+    auto current = std::ranges::find(vect, value,
+                                     &AudioOutput::AudioDeviceConfig::m_name);
+    addSelection(current != vect.cend() ? current->Label() : value, value, true);
+    for (const auto & it : vect)
     {
         if (value != it.m_name)
-            addSelection(it.m_name, it.m_name);
+            addSelection(it.Label(), it.m_name);
     }
 }
 
@@ -134,6 +139,10 @@ AudioConfigSettings::AudioConfigSettings()
     addChild(rescan);
     connect(rescan, &ButtonStandardSetting::clicked, this, &AudioConfigSettings::AudioRescan);
 
+#if CONFIG_AUDIO_PIPEWIRE
+    addChild(m_hideOldDevices = HideOldDevices());
+#endif
+
     // digital settings
     m_triggerDigital->setLabel(tr("Digital Audio Capabilities"));
     m_triggerDigital->addChild(m_ac3PassThrough = AC3PassThrough());
@@ -170,6 +179,9 @@ AudioConfigSettings::AudioConfigSettings()
 #endif
 #if CONFIG_AUDIO_PULSEOUTPUT
     advancedSettings->addChild(PulseAccurateLatency());
+#endif
+#if CONFIG_AUDIO_PIPEWIRE
+    advancedSettings->addChild(m_showRemoteOutputs = ShowRemoteOutputs());
 #endif
 
     advancedSettings->addChild(HBRPassthrough());
@@ -272,6 +284,15 @@ void AudioConfigSettings::AudioRescan()
     m_outputDevice->AudioRescan();
     m_slotLock.unlock();
     UpdateCapabilities();
+}
+
+/// Get the devices to list, using the settings as they are on the screen.
+AudioOutput::ADCVect AudioConfigSettings::VisibleDevices(void) const
+{
+    bool hideOld = m_hideOldDevices && m_hideOldDevices->boolValue();
+    bool showRemote = m_showRemoteOutputs && m_showRemoteOutputs->boolValue();
+    return AudioOutput::FilterOutputList(m_devices, m_outputDevice->getValue(),
+                                         hideOld, showRemote);
 }
 
 void AudioConfigSettings::UpdateVisibility(StandardSetting * /*setting*/)
@@ -1096,6 +1117,38 @@ bool AudioTest::event(QEvent *event)
 }
 
 
+#if CONFIG_AUDIO_PIPEWIRE
+HostCheckBoxSetting *AudioConfigSettings::HideOldDevices()
+{
+    auto *gc = new HostCheckBoxSetting("AudioHideOldDevices");
+
+    gc->setLabel(tr("Hide old audio devices"));
+
+    gc->setValue(false);
+
+    gc->setHelpText(tr("If checked, and PipeWire is running on this system, "
+                       "don't list ALSA or PulseAudio devices. "
+                       "The device in use is always listed. "
+                       "(default is not checked)"));
+    return gc;
+}
+
+HostCheckBoxSetting *AudioConfigSettings::ShowRemoteOutputs()
+{
+    auto *gc = new HostCheckBoxSetting("PipeWireShowRemote");
+
+    gc->setLabel(tr("Show remote PipeWire outputs"));
+
+    gc->setValue(false);
+
+    gc->setHelpText(tr("If checked, list PipeWire outputs that send audio "
+                       "over the network, such as AirPlay speakers. "
+                       "The device in use is always listed. "
+                       "(default is not checked)"));
+    return gc;
+}
+#endif
+
 HostCheckBoxSetting *AudioConfigSettings::MythControlsVolume()
 {
     auto *gc = new HostCheckBoxSetting("MythControlsVolume");
@@ -1294,8 +1347,8 @@ HostComboBoxSetting *AudioConfigSettings::PassThroughOutputDevice()
 #endif
 
     gc->setHelpText(tr("Audio output device to use for digital audio. This "
-                       "value is currently only used with ALSA and DirectX "
-                       "sound output."));
+                       "value is currently only used with ALSA, PipeWire, "
+                       "and DirectX sound output."));
     return gc;
 }
 

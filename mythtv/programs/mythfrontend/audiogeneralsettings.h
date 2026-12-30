@@ -43,7 +43,7 @@ class AudioConfigSettings : public GroupSetting
     using ADCMap = QMap<QString,AudioOutput::AudioDeviceConfig>;
 
     ADCMap &AudioDeviceMap(void) { return m_audioDevs; }
-    AudioOutput::ADCVect &AudioDeviceVect(void) { return m_devices; }
+    AudioOutput::ADCVect VisibleDevices(void) const;
 
     void CheckConfiguration(void);
 
@@ -70,6 +70,8 @@ class AudioConfigSettings : public GroupSetting
     static HostCheckBoxSetting *TrueHDPassThrough();
     static HostCheckBoxSetting *DTSHDPassThrough();
     static HostCheckBoxSetting *MythControlsVolume();
+    static HostCheckBoxSetting *HideOldDevices();
+    static HostCheckBoxSetting *ShowRemoteOutputs();
     static HostComboBoxSetting *MixerDevice();
     static HostComboBoxSetting *MixerControl();
     static HostSpinBoxSetting  *MixerVolume();
@@ -89,6 +91,8 @@ class AudioConfigSettings : public GroupSetting
     bool                CheckPassthrough();
 
     AudioDeviceComboBox *m_outputDevice              {nullptr};
+    HostCheckBoxSetting *m_hideOldDevices            {nullptr};
+    HostCheckBoxSetting *m_showRemoteOutputs         {nullptr};
     HostComboBoxSetting *m_maxAudioChannels          {nullptr};
     HostCheckBoxSetting *m_audioUpmix                {nullptr};
     HostComboBoxSetting *m_audioUpmixType            {nullptr};

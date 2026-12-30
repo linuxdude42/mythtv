@@ -317,6 +317,10 @@ endif()
 if(TARGET PkgConfig::JACK)
   target_sources(mythtv PRIVATE audio/audiooutputjack.cpp audio/audiooutputjack.h)
 endif()
+if(TARGET PkgConfig::PIPEWIRE)
+  target_sources(mythtv PRIVATE audio/audiooutputpipewire.cpp
+                              audio/audiooutputpipewire.h)
+endif()
 if(TARGET PkgConfig::PULSEAUDIO)
   target_sources(mythtv PRIVATE audio/audiopulsehandler.cpp
                               audio/audiopulsehandler.h)
@@ -362,6 +366,7 @@ target_link_libraries(
           $<TARGET_NAME_IF_EXISTS:mythtv_oss>
           $<TARGET_NAME_IF_EXISTS:ALSA::ALSA>
           $<TARGET_NAME_IF_EXISTS:PkgConfig::JACK>
+          $<TARGET_NAME_IF_EXISTS:PkgConfig::PIPEWIRE>
           $<TARGET_NAME_IF_EXISTS:PkgConfig::PULSEAUDIO>
           $<$<BOOL:${WIN32}>:winmm>
           $<$<BOOL:${WIN32}>:ws2_32>
