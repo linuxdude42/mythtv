@@ -688,6 +688,8 @@ bool AudioOutputPulseAudio::ConnectPlaybackStream(void)
 
     const pa_buffer_attr *buf_attr = pa_stream_get_buffer_attr(m_pstream);
     m_fragmentSize = buf_attr->tlength >> 2;
+    // Writes must be a whole number of frames.
+    m_fragmentSize -= m_fragmentSize % m_outputBytesPerFrame;
     m_soundcardBufferSize = buf_attr->maxlength;
 
     LOG(VB_AUDIO, LOG_INFO, LOC + QString("fragment size %1, soundcard buffer size %2")
