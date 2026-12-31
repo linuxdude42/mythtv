@@ -1726,7 +1726,7 @@ bool HEVCParser::parseSPS(BitReader& br)
               sps_ext_or_max_sub_layers_minus1
             */
             max_sub_layers_minus1 = (ext_or_max_sub_layers_minus1 == 7) ?
-                                    m_vps[vps_id].max_sub_layers :
+                                    m_vps[vps_id].max_sub_layers - 1 :
                                     ext_or_max_sub_layers_minus1;
         }
     }
