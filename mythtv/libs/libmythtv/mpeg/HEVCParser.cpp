@@ -909,7 +909,7 @@ bool HEVCParser::profileTierLevel(BitReader& br,
                 // sub_layer_reserved_zero_43bits[i] u(43);
                 br.skip_bits(16); // bits[ 0..15]
                 br.skip_bits(16); // bits[16..31]
-                br.skip_bits(12); // bits[32..43]
+                br.skip_bits(11); // bits[32..42]
             }
 
 #ifdef HEVC_PARSE_PROFILE_CONSTRAINTS
