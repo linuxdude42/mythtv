@@ -171,6 +171,10 @@ class AudioOutputPipeWire : public AudioOutputBase
     /// Time (steady_clock, in ns) that the last sample taken from the ring
     /// buffer will be heard.
     std::atomic<int64_t>        m_heardTime       {0};
+    // Discard invalidates a presentation timestamp from before the flush,
+    // without letting the writer update the reader's timing snapshot.
+    std::atomic<uint32_t>       m_flushGeneration {0};
+    std::atomic<uint32_t>       m_heardGeneration {0};
     /// Odd while the reader is changing m_readPos and m_heardTime.
     std::atomic<uint32_t>       m_sequence        {0};
     std::atomic<uint32_t>       m_requestSize     {0}; // bytes

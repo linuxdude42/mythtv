@@ -136,6 +136,7 @@ class AudioOutputBase : public AudioOutput, public MThread
     // For a pull-mode backend, the final carrier fragment of a drained
     // stream can be smaller than the ordinary write size.
     void SetDrainPending(bool pending) { m_drainPending = pending; }
+    bool IsDiscardPending(void) const { return m_discardPending; }
     /**
      * Return the size in bytes of frames currently in the audio buffer adjusted
      * with the audio playback latency

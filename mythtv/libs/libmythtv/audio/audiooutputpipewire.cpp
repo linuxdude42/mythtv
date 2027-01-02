@@ -852,6 +852,7 @@ bool AudioOutputPipeWire::OpenDevice()
     m_ring.assign(TimeToBytes(1s), 0);
     m_writePos = m_discardPos = m_readPos = 0;
     m_heardTime = 0;
+    m_flushGeneration = m_heardGeneration = 0;
     m_requestSize = m_cycles = m_underruns = 0;
     m_stalled = false;
     m_lastUnderruns = 0;
@@ -1102,6 +1103,7 @@ void AudioOutputPipeWire::Process()
         frames = std::min(frames, pwbuf->requested);
     const uint64_t wanted = frames * frameSize;
 
+    const uint32_t generation = m_flushGeneration;
     const uint64_t start = std::max(m_readPos.load(), m_discardPos.load());
     const uint64_t copied = std::min(m_writePos.load() - start, wanted);
     auto *dest = static_cast<unsigned char*>(data.data);
@@ -1150,6 +1152,8 @@ void AudioOutputPipeWire::Process()
     m_sequence++;
     m_readPos = start + copied;
     m_heardTime = heard;
+    if (copied > 0)
+        m_heardGeneration = generation;
     m_sequence++;
 
     m_requestSize = static_cast<uint32_t>(wanted);
@@ -1181,7 +1185,7 @@ void AudioOutputPipeWire::CopyToRing(const unsigned char *data, size_t size)
 
 void AudioOutputPipeWire::WriteAudio(unsigned char *aubuf, int size)
 {
-    if (!m_loop || size <= 0)
+    if (!m_loop || size <= 0 || IsDiscardPending())
         return;
 
     const uint32_t underruns = m_underruns;
@@ -1211,7 +1215,7 @@ void AudioOutputPipeWire::WriteAudio(unsigned char *aubuf, int size)
     // Discarded audio can't be overwritten until the reader has skipped it
     while (m_writePos - m_readPos + bytes > FillLimit())
     {
-        if (m_killAudio)
+        if (m_killAudio || IsDiscardPending())
             return;
         const auto now = clock::now();
         if (cycle != m_cycles)
@@ -1226,6 +1230,7 @@ void AudioOutputPipeWire::WriteAudio(unsigned char *aubuf, int size)
             m_stalled = true;
             m_stalledCycle = cycle;
             m_discardPos = m_writePos.load();
+            m_flushGeneration++;
             return;
         }
 
@@ -1233,7 +1238,8 @@ void AudioOutputPipeWire::WriteAudio(unsigned char *aubuf, int size)
         // signal this one.
         std::this_thread::sleep_for(2ms);
     }
-    CopyToRing(aubuf, bytes);
+    if (!IsDiscardPending())
+        CopyToRing(aubuf, bytes);
 }
 
 /**
@@ -1262,8 +1268,23 @@ void AudioOutputPipeWire::WriteStalled(int size)
 /// Called with writes blocked, so only the reader can be running.
 void AudioOutputPipeWire::DiscardDeviceAudio()
 {
-    // The block that PipeWire already has will still be played.
     m_discardPos = m_writePos.load();
+    m_flushGeneration++;
+    if (!m_loop)
+        return;
+
+    // Flush the stream queue and converter, not audio already delivered to
+    // the downstream device. The data-loop flush is serialized with Process.
+    pw_thread_loop_lock(m_loop);
+    if (m_stream && (m_state == PW_STREAM_STATE_STREAMING ||
+                     m_state == PW_STREAM_STATE_PAUSED))
+    {
+        int err = pw_stream_flush(m_stream, false);
+        if (err < 0)
+            LOG(VB_GENERAL, LOG_WARNING, LOC + QString("Stream flush failed: %1")
+                .arg(spa_strerror(err)));
+    }
+    pw_thread_loop_unlock(m_loop);
 }
 
 int AudioOutputPipeWire::GetBufferedOnSoundcard() const
@@ -1275,12 +1296,14 @@ int AudioOutputPipeWire::GetBufferedOnSoundcard() const
     // twice or not at all.
     uint64_t readPos = 0;
     int64_t heard = 0;
+    uint32_t generation = 0;
     bool matched = false;
     while (!matched)
     {
         const uint32_t before = m_sequence;
         readPos = m_readPos;
         heard = m_heardTime;
+        generation = m_heardGeneration;
         matched = (before & 1) == 0 && before == m_sequence;
         if (!matched)
             std::this_thread::yield();
@@ -1291,7 +1314,7 @@ int AudioOutputPipeWire::GetBufferedOnSoundcard() const
     uint64_t bytes = (writePos > readPos) ? writePos - readPos : 0;
     const std::chrono::nanoseconds delay =
         std::chrono::nanoseconds(heard) - clock::now().time_since_epoch();
-    if (delay > 0ns)
+    if (generation == m_flushGeneration && delay > 0ns)
         bytes += TimeToBytes(delay);
     return static_cast<int>(std::min<uint64_t>(bytes, std::numeric_limits<int>::max()));
 }
