@@ -844,6 +844,8 @@ bool AudioOutputPipeWire::OpenDevice()
         return false;
     }
 
+    // PipeWire pulls complete frames, not MythTV-sized fragments.
+    EnablePartialWrites();
     m_fragmentSize = static_cast<int>(TimeToBytes(kFragmentTime));
     m_soundcardBufferSize = static_cast<long>(TimeToBytes(kBufferTime));
     // This is only the most that can be used, see FillLimit.
@@ -1296,12 +1298,35 @@ int AudioOutputPipeWire::GetBufferedOnSoundcard() const
 
 void AudioOutputPipeWire::Drain()
 {
-    AudioOutputBase::Drain();
-    // Don't wait for longer than it should take.
-    const auto deadline = clock::now() + BytesToTime(GetBufferedOnSoundcard());
-    while (!m_pauseAudio && !m_killAudio && clock::now() < deadline &&
+    if (m_outputBytesPerFrame <= 0 || m_sampleRate <= 0 || m_killAudio)
+        return;
+    if (m_pauseAudio)
+    {
+        AudioOutputBase::Drain();
+        return;
+    }
+
+    // The producer won't send any more audio. Wait for the main buffer,
+    // including the in-progress write, to reach the device ring. Allow
+    // a short final carrier fragment even for compressed passthrough.
+    SetDrainPending(true);
+    const auto bytes = static_cast<uint64_t>(std::max(audioready(), 0)) +
+        static_cast<uint64_t>(GetBufferedOnSoundcard());
+    const auto deadline = clock::now() + BytesToTime(bytes) + kStallTime + 1s;
+    while (!m_pauseAudio && !m_killAudio && clock::now() < deadline && audioready() > 0)
+        std::this_thread::sleep_for(1ms);
+    SetDrainPending(false);
+
+    // The last write might have added more audio while we were waiting.
+    // Only start the device drain timeout after it has completed.
+    const auto deviceDeadline = clock::now() +
+        BytesToTime(GetBufferedOnSoundcard()) + kStallTime;
+    while (!m_pauseAudio && !m_killAudio && clock::now() < deviceDeadline &&
            GetBufferedOnSoundcard() > 0)
         std::this_thread::sleep_for(1ms);
+
+    if (m_pauseAudio)
+        AudioOutputBase::Drain();
 }
 
 //////////////////////////////////////////////////////////////////////////////

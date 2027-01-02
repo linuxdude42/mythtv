@@ -2077,9 +2077,11 @@ void AudioOutputBase::OutputAudioLoop(void)
         int ready = audioready();
 
         int writeSize = m_fragmentSize;
-        // AirPlay is a real-time PCM source. Don't strand its final samples
-        // in the ring while waiting for a full device fragment.
-        if (m_allowPartialWrites && !m_passthru && !m_enc && m_outputBytesPerFrame > 0)
+        // Some PCM sources and pull-mode backends can write partial
+        // fragments. During a pull-mode drain, this also applies to already
+        // encoded carrier frames.
+        if (((m_allowPartialWrites && !m_passthru && !m_enc) || m_drainPending) &&
+            m_outputBytesPerFrame > 0)
         {
             writeSize = std::min(writeSize, ready);
             writeSize -= writeSize % m_outputBytesPerFrame;

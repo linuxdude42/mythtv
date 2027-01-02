@@ -133,6 +133,9 @@ class AudioOutputBase : public AudioOutput, public MThread
     virtual void WriteAudio(unsigned char *aubuf, int size) = 0;
     virtual void DiscardDeviceAudio(void) {}
     virtual bool SupportsPartialWrites(void) const { return false; }
+    // For a pull-mode backend, the final carrier fragment of a drained
+    // stream can be smaller than the ordinary write size.
+    void SetDrainPending(bool pending) { m_drainPending = pending; }
     /**
      * Return the size in bytes of frames currently in the audio buffer adjusted
      * with the audio playback latency
@@ -260,6 +263,7 @@ class AudioOutputBase : public AudioOutput, public MThread
     // The lock isn't fair, so ask the output thread to leave it for Discard().
     std::atomic_bool  m_discardPending {false};
     std::atomic_bool  m_allowPartialWrites {false};
+    std::atomic_bool  m_drainPending {false};
 
     /**
      *  must hold avsync_lock to read or write 'audiotime' and
