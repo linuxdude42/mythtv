@@ -62,6 +62,15 @@ void TestAudioDeviceList::test_filter_data(void)
     QTest::newRow("pipewire has no outputs")
         << kOld + QStringList("PipeWire:default") + other << "NULL" << true << false
         << kOld + QStringList("PipeWire:default") + other;
+    QTest::newRow("only hidden remote pipewire outputs")
+        << kOld + QStringList("PipeWire:default") + kRemote + other << "NULL" << true << false
+        << kOld + QStringList("PipeWire:default") + other;
+    QTest::newRow("only remote pipewire outputs, show remote")
+        << kOld + QStringList("PipeWire:default") + kRemote + other << "NULL" << true << true
+        << QStringList("PipeWire:default") + kRemote + other;
+    QTest::newRow("only remote pipewire outputs, keep the current device")
+        << kOld + QStringList("PipeWire:default") + kRemote + other << kRemote[0] << true << false
+        << QStringList("PipeWire:default") + kRemote + other;
 }
 
 void TestAudioDeviceList::test_filter(void)

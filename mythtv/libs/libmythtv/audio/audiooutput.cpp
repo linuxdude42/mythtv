@@ -436,9 +436,10 @@ AudioOutput::ADCVect AudioOutput::FilterOutputList(const ADCVect &devices,
     // PipeWire's outputs are only in the list if its server answered.  The
     // server may be running only for video, in which case the default is the
     // only entry and the other devices are still needed.
-    bool pipewire = std::ranges::any_of(devices, [](const auto & device)
+    bool pipewire = std::ranges::any_of(devices, [&current, showRemote](const auto & device)
         { return device.m_name.startsWith("PipeWire:") &&
-                 device.m_name != "PipeWire:default"; });
+                 device.m_name != "PipeWire:default" &&
+                 (!device.m_remote || showRemote || device.m_name == current); });
 
     ADCVect result;
     for (const auto & device : devices)
