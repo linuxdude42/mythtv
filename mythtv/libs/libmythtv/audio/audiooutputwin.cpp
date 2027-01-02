@@ -152,13 +152,13 @@ AudioOutputSettings* AudioOutputWin::GetOutputSettings(bool /*digital*/)
     // Support all standard formats
     settings->AddSupportedFormat(FORMAT_U8);
     settings->AddSupportedFormat(FORMAT_S16);
-#if 0 // 24-bit integer is not supported
+#ifdef AUDIO_OUTPUT_S24 // 24-bit integer is not supported
     settings->AddSupportedFormat(FORMAT_S24);
 #endif
-#if 0 // 32-bit integer (OGG) is not supported on all platforms.
+#ifdef AUDIO_OUTPUT_S32 // 32-bit integer (OGG) is not supported on all platforms.
     settings->AddSupportedFormat(FORMAT_S32);
 #endif
-#if 0 // 32-bit floating point (AC3) is not supported on all platforms.
+#ifdef AUDIO_OUTPUT_FLOAT // 32-bit floating point (AC3) is not supported on all platforms.
     settings->AddSupportedFormat(FORMAT_FLT);
 #endif
 

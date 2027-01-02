@@ -30,6 +30,10 @@
 #define LOC_WARN QString("PlaybackBoxHelper Warning: ")
 #define LOC_ERR  QString("PlaybackBoxHelper Error: ")
 
+// Extract the recording ID and group from an artwork event.  Nothing uses
+// them.
+//#define UNUSED_ARTWORK_EVENT_DATA
+
 class PBHEventHandler : public QObject
 {
   public:
@@ -293,7 +297,7 @@ bool PBHEventHandler::event(QEvent *e)
             const QString&         inetref    = me->ExtraData(0);
             uint                   season     = me->ExtraData(1).toUInt();
             const auto             type       = (VideoArtworkType)me->ExtraData(2).toInt();
-#if 0 /* const ref for an unused variable doesn't make much sense either */
+#ifdef UNUSED_ARTWORK_EVENT_DATA /* const ref for an unused variable doesn't make much sense either */
             uint                   recordingID = me->ExtraData(3).toUInt();
             const QString          &group     = me->ExtraData(4);
 #endif

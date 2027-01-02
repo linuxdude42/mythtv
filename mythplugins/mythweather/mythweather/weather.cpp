@@ -19,6 +19,11 @@
 #include "weatherScreen.h"
 #include "weatherSetup.h"
 
+// Start the timers and update all of the sources as soon as the source
+// manager is created.  This is wasted effort, because the first thing that
+// happens afterwards is that the sources are destroyed and reloaded.
+//#define START_SOURCES_IN_CTOR
+
 Weather::Weather(MythScreenStack *parent, const QString &name, SourceManager *srcMan)
     : MythScreenType(parent, name),
       m_weatherStack(new MythScreenStack(GetMythMainWindow(), "weather stack")),
@@ -30,7 +35,7 @@ Weather::Weather(MythScreenStack *parent, const QString &name, SourceManager *sr
         m_srcMan = new SourceManager();
         // No point in doing this as the very first thing we are going to do
         // is destroy the sources and reload them.
-#if 0
+#ifdef START_SOURCES_IN_CTOR
         m_srcMan->startTimers();
         m_srcMan->doUpdate();
 #endif

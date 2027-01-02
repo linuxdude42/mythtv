@@ -29,6 +29,14 @@
 #include "services/frontend.h"
 #include "upnpscanner.h"
 
+// Register the UPnP AVTransport service.  It hasn't been written.  This needs
+// to be updated before it will compile.
+//#define UPNP_AVTRANSPORT_SERVICE
+
+// Register the UPnP RenderingControl service.  It hasn't been written.  This
+// needs to be updated before it will compile.
+//#define UPNP_RENDERING_CONTROL_SERVICE
+
 /////////////////////////////////////////////////////////////////////////////
 /////////////////////////////////////////////////////////////////////////////
 //
@@ -101,7 +109,7 @@ MediaRenderer::MediaRenderer()
         m_pHttpServer->RegisterExtension(
             new MythFEXML(RootDevice(), m_pHttpServer->GetSharePath()));
 
-#if 0
+#ifdef UPNP_AVTRANSPORT_SERVICE
         LOG(VB_UPNP, LOG_INFO,
             "MediaRenderer::Registering AVTransport Service.");
         m_pUPnpAVT = new UPnpAVTransport( RootDevice() );
@@ -114,7 +122,7 @@ MediaRenderer::MediaRenderer()
             RootDevice(), m_pHttpServer->GetSharePath(), "", sSinkProtocols);
         m_pHttpServer->RegisterExtension( m_pUPnpCMGR );
 
-#if 0
+#ifdef UPNP_RENDERING_CONTROL_SERVICE
         LOG(VB_UPNP, LOG_INFO,
             "MediaRenderer::Registering RenderingControl Service.");
         m_pUPnpRCTL= new UPnpRCTL( RootDevice() );

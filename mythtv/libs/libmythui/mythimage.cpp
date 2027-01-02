@@ -20,6 +20,9 @@
 #include "mythuihelper.h"
 #include "mythmainwindow.h"
 
+// Log when a remote image can't be found.
+//#define DEBUG_REMOTE_IMAGE_LOAD
+
 MythUIHelper *MythImage::s_ui = nullptr;
 
 MythImage::MythImage(MythPainter *parent, const char *name) :
@@ -348,7 +351,7 @@ bool MythImage::Load(const QString &filename)
                 im->loadFromData(data);
             }
         }
-#if 0
+#ifdef DEBUG_REMOTE_IMAGE_LOAD
         else
             LOG(VB_GENERAL, LOG_ERR,
                 QString("MythImage::Load failed to load remote image %1")

@@ -27,6 +27,9 @@
 #include "channeldata.h"
 #include "fillutil.h"
 
+// Log the contents of the DTD in an XMLTV file.  This also needs "-v xmltv".
+//#define DEBUG_XMLTV_DTD
+
 XMLTVParser::XMLTVParser()
 {
     m_currentYear = MythDate::current().date().toString("yyyy").toUInt();
@@ -225,13 +228,13 @@ bool XMLTVParser::parseFile(
     bool haveReadTV = false;
     while (!xml.atEnd() && !xml.hasError() && (! (xml.isEndElement() && xml.name() == QString("tv"))))
     {
-#if 0
+#ifdef DEBUG_XMLTV_DTD
         if (xml.isDTD())
         {
-            QStringRef text = xml.text();
-            QStringRef name = xml.dtdName();
-            QStringRef publicId = xml.dtdPublicId();
-            QStringRef systemId = xml.dtdSystemId();
+            QStringView text = xml.text();
+            QStringView name = xml.dtdName();
+            QStringView publicId = xml.dtdPublicId();
+            QStringView systemId = xml.dtdSystemId();
             QXmlStreamEntityDeclarations entities = xml.entityDeclarations();
             QXmlStreamNotationDeclarations notations = xml.notationDeclarations();
 
@@ -241,7 +244,7 @@ bool XMLTVParser::parseFile(
             if (!entities.isEmpty())
             {
                 msg += " Entities";
-                for (const auto entity : entities)
+                for (const auto & entity : std::as_const(entities))
                     msg += QString(":name %1 PublicId %2 SystemId %3 ")
                            .arg(entity.name())
                            .arg(entity.publicId())
@@ -251,7 +254,7 @@ bool XMLTVParser::parseFile(
             if (!notations.isEmpty())
             {
                 msg += " Notations";
-                for (const auto notation : notations)
+                for (const auto & notation : std::as_const(notations))
                     msg += QString(": name %1 PublicId %2 SystemId %3 ")
                            .arg(notation.name())
                            .arg(notation.publicId())

@@ -59,6 +59,10 @@
 #include "mythscreensaver.h"
 #include "devices/mythinputdevicehandler.h"
 
+// Log each key that is bound to an action or a jump point.  This also needs
+// "--loglevel debug".
+//#define DEBUG_KEY_BINDINGS
+
 
 static constexpr std::chrono::milliseconds GESTURE_TIMEOUT    { 1s    };
 static constexpr std::chrono::minutes      STANDBY_TIMEOUT    { 90min };
@@ -1234,7 +1238,7 @@ void MythMainWindow::BindKey(const QString& Context, const QString& Action, cons
         }
 
         keycontext->AddMapping(keynum, Action);
-#if 0
+#ifdef DEBUG_KEY_BINDINGS
         LOG(VB_GENERAL, LOG_DEBUG, QString("Binding: %1 to action: %2 (%3)")
                                    .arg(Key).arg(Action).arg(Context));
 #endif
@@ -1379,9 +1383,9 @@ void MythMainWindow::BindJump(const QString& Destination, const QString& Key)
 
         if (!m_priv->m_jumpMap.contains(keynum))
         {
-#if 0
+#ifdef DEBUG_KEY_BINDINGS
             LOG(VB_GENERAL, LOG_DEBUG, QString("Binding: %1 to JumpPoint: %2")
-                                       .arg(keybind).arg(destination));
+                                       .arg(Key, Destination));
 #endif
 
             m_priv->m_jumpMap[keynum] = &m_priv->m_destinationMap[Destination];
@@ -1392,10 +1396,12 @@ void MythMainWindow::BindJump(const QString& Destination, const QString& Key)
                 .arg(Key));
         }
     }
-#if 0
-    else
+#ifdef DEBUG_KEY_BINDINGS
+    if (keyseq.isEmpty())
+    {
         LOG(VB_GENERAL, LOG_DEBUG,
-            QString("JumpPoint: %2 exists, no keybinding") .arg(destination));
+            QString("JumpPoint: %1 exists, no keybinding").arg(Destination));
+    }
 #endif
 }
 

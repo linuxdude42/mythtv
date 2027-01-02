@@ -51,6 +51,13 @@ extern "C" {
     #include <libavutil/tx.h>
 }
 
+// Use the RMS value of the signal as the magnitude of each piano key, instead
+// of its square.
+//#define PIANO_RMS_MAGNITUDE
+
+// Use a logarithmic scale for the magnitude of each piano key.
+//#define PIANO_LOG_MAGNITUDE
+
 VisFactory* VisFactory::g_pVisFactories = nullptr;
 
 VisualBase::VisualBase(bool screensaverenable)
@@ -1987,7 +1994,7 @@ bool Piano::process_all_types(VisualNode *node, bool /*this_will_be_displayed*/)
         {
             goertzel_data magnitude2 = (q1*q1) + (q2*q2) - (q1*q2*coeff);
 
-#if 0
+#ifdef PIANO_RMS_MAGNITUDE
             // This is RMS of signal
             goertzel_data magnitude_av =
                 sqrt(magnitude2)/(goertzel_data)n_samples; // Should be 0<magnitude_av<.5
@@ -1997,7 +2004,7 @@ bool Piano::process_all_types(VisualNode *node, bool /*this_will_be_displayed*/)
                 magnitude2/(goertzel_data)n_samples/(goertzel_data)n_samples; // Should be 0<magnitude_av<.25
 #endif
 
-#if 0
+#ifdef PIANO_LOG_MAGNITUDE
             // Take logs everywhere, and shift up to [0, ??]
             if(magnitude_av > 0.0F)
             {

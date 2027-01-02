@@ -25,6 +25,10 @@
 #include "playlisteditorview.h"
 #include "smartplaylist.h"
 
+// Add a "Tags" node to the playlist editor's tree, next to "Ratings".  It
+// doesn't have any contents yet.
+//#define ENABLE_MUSIC_TAGS
+
 MusicGenericTree::MusicGenericTree(MusicGenericTree *parent,
                                    const QString &name, const QString &action,
                                    MythUIButtonListItem::CheckState check,
@@ -785,10 +789,10 @@ void PlaylistEditorView::createRootNode(void )
     node = new MusicGenericTree(m_rootNode, tr("Genres"), "genres");
     node->setDrawArrow(true);
     node->SetData(QVariant::fromValue(gMusicData->m_all_music->getAllMetadata()));
-#if 0
+#ifdef ENABLE_MUSIC_TAGS
     node = new MusicGenericTree(m_rootNode, tr("Tags"), "tags");
     node->setDrawArrow(true);
-    node->SetData(QVariant::fromValue(gMusicData->all_music->getAllMetadata()));
+    node->SetData(QVariant::fromValue(gMusicData->m_all_music->getAllMetadata()));
 #endif
     node = new MusicGenericTree(m_rootNode, tr("Ratings"), "ratings");
     node->setDrawArrow(true);
@@ -1416,7 +1420,7 @@ void PlaylistEditorView::filterTracks(MusicGenericTree *node)
             newnode->setDrawArrow(true);
             newnode->SetData(node->GetData());
         }
-#if 0
+#ifdef ENABLE_MUSIC_TAGS
         if (!fields.contains("tags"))
         {
             newnode = new MusicGenericTree(node, tr("Tags"), "tags");

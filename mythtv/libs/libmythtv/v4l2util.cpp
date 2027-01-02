@@ -15,6 +15,16 @@
 
 #define LOC      QString("V4L2(%1): ").arg(m_deviceName)
 
+// Ask the driver for the name of each item in a menu control.
+//#define V4L2_QUERY_MENU_ITEMS
+
+// Always use Layer II audio with a sample rate of 48kHz for the ivtv driver.
+//#define IVTV_AUDIO_OVERRIDES
+
+// Handle V4L2_TUNER_MODE_LANG2 as a separate audio mode.  It has the same
+// value as V4L2_TUNER_MODE_SAP, so this won't compile.
+//#define V4L2_LANG2_MODE
+
 V4L2util::V4L2util(const QString& dev_name)
 {
     Open(dev_name);
@@ -282,20 +292,19 @@ void V4L2util::log_qctrl(struct v4l2_queryctrl& queryctrl,
                   .arg(queryctrl.minimum)
                   .arg(queryctrl.maximum)
                   .arg(queryctrl.default_value);
-#if 0
-            struct v4l2_querymenu querymenu = { 0, };
-            memset (&querymenu, 0, sizeof (querymenu));
+#ifdef V4L2_QUERY_MENU_ITEMS
+            struct v4l2_querymenu querymenu {};
             querymenu.id = queryctrl.id;
 
             for (querymenu.index = queryctrl.minimum;
                  static_cast<int>(querymenu.index) <= queryctrl.maximum;
                  ++querymenu.index)
             {
-                drv_opt.menu.clear();
+                drv_opt.m_menu.clear();
                 if (0 == ioctl(m_fd, VIDIOC_QUERYMENU, &querymenu))
                 {
                     msg += QString(" menu>%1").arg((char *)querymenu.name);
-                    drv_opt.menu[querymenu.index] =
+                    drv_opt.m_menu[querymenu.index] =
                         QString((char *)querymenu.name);
                 }
             }
@@ -950,7 +959,7 @@ bool V4L2util::SetAudioInput(int value)
 
 bool V4L2util::SetAudioCodec(int value)
 {
-#if 0
+#ifdef IVTV_AUDIO_OVERRIDES
     if (DriverName().startsWith("ivtv"))
         value = V4L2_MPEG_AUDIO_ENCODING_LAYER_2;
 #endif
@@ -978,7 +987,7 @@ bool V4L2util::SetAudioCodec(int value)
           break;
     }
 
-#if 0
+#ifdef IVTV_AUDIO_OVERRIDES
     if (DriverName().startsWith("ivtv"))
     {
         LOG(VB_CHANNEL, LOG_INFO, LOC +
@@ -1056,7 +1065,7 @@ bool V4L2util::SetLanguageMode(int mode)
         case V4L2_TUNER_MODE_STEREO:
           desc = "Stereo";
           break;
-#if 0
+#ifdef V4L2_LANG2_MODE
         case V4L2_TUNER_MODE_LANG2:
           desc = "Lang2";
           break;
@@ -1084,7 +1093,7 @@ bool V4L2util::SetAudioSamplingRate(int value)
 {
     QString desc;
 
-#if 0
+#ifdef IVTV_AUDIO_OVERRIDES
     if (DriverName().startsWith("ivtv"))
         value = V4L2_MPEG_AUDIO_SAMPLING_FREQ_48000;
 #endif
@@ -1104,7 +1113,7 @@ bool V4L2util::SetAudioSamplingRate(int value)
           desc = "Unknown";
     }
 
-#if 0
+#ifdef IVTV_AUDIO_OVERRIDES
     if (DriverName().startsWith("ivtv"))
     {
         LOG(VB_CHANNEL, LOG_INFO, LOC +

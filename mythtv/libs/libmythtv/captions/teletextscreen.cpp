@@ -17,6 +17,9 @@
 
 #define LOC QString("TeletextScreen: ")
 
+// Create the teletext font again if a different font has been selected.
+//#define REINIT_TELETEXT_FONT
+
 const QColor TeletextScreen::kColorBlack      = QColor(  0,  0,  0,255);
 const QColor TeletextScreen::kColorRed        = QColor(255,  0,  0,255);
 const QColor TeletextScreen::kColorGreen      = QColor(  0,255,  0,255);
@@ -694,12 +697,13 @@ bool TeletextScreen::InitialiseFont()
     //QString font = gCoreContext->GetSetting("DefaultSubtitleFont", "FreeMono");
     if (s_initialised)
     {
-        return true;
-#if 0
-        if (gTTFont->face().family() == font)
+#ifdef REINIT_TELETEXT_FONT
+        if (gTTFont->face().family() == SubtitleScreen::GetTeletextFontName())
             return true;
         delete gTTFont;
-#endif // 0
+#else
+        return true;
+#endif // REINIT_TELETEXT_FONT
     }
 
     auto *mythfont = new MythFontProperties();

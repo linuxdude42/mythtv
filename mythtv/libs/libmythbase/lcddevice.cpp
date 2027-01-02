@@ -36,6 +36,10 @@
 
 #define LOC QString("LCDdevice: ")
 
+// Send the LED mask to the LCD server from outputLEDs().  This is now done
+// elsewhere, to allow control of the individual icons.
+//#define OLD_LCD_LED_UPDATE
+
 LCD::LCD()
     : m_retryTimer(new QTimer(this)), m_ledTimer(new QTimer(this))
 {
@@ -529,8 +533,8 @@ void LCD::setupLEDs(int(*LedMaskFunc)(void))
 void LCD::outputLEDs()
 {
     /* now implemented elsewhere for advanced icon control */
-#if 0
-    if (!lcd_ready)
+#ifdef OLD_LCD_LED_UPDATE
+    if (!m_lcdReady)
         return;
 
     QString aString;

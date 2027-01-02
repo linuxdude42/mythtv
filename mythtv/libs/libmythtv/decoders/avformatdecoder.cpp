@@ -111,6 +111,18 @@ enum V4L2_MPEG_LINE_TYPES : std::uint8_t {
 #include "mythvideoprofile.h"
 #include "remoteencoder.h"
 
+// Light the XviD icon on the LCD for XviD video, instead of the DivX icon.
+// FFmpeg uses the same codec ID for both, so check the codec tag.
+//#define XVID_VIDEO_FORMAT
+
+// Recalculate the length of the file whenever the distance between keyframes
+// changes.
+//#define UPDATE_LENGTH_FROM_KEYFRAMES
+
+// Estimate the length of the file from the bitrate seen so far, if there is
+// no position map.
+//#define UPDATE_LENGTH_FROM_BITRATE
+
 using namespace std::string_view_literals;
 
 #define LOC QString("AFD: ")
@@ -1469,7 +1481,9 @@ void AvFormatDecoder::InitVideoCodec(AVStream *stream, AVCodecContext *codecCont
             switch (codecContext->codec_id)
             {
                 case AV_CODEC_ID_H263:
+#ifndef XVID_VIDEO_FORMAT
                 case AV_CODEC_ID_MPEG4:
+#endif
                 case AV_CODEC_ID_MSMPEG4V1:
                 case AV_CODEC_ID_MSMPEG4V2:
                 case AV_CODEC_ID_MSMPEG4V3:
@@ -1481,9 +1495,11 @@ void AvFormatDecoder::InitVideoCodec(AVStream *stream, AVCodecContext *codecCont
                 case AV_CODEC_ID_WMV2:
                     video_format = VIDEO_WMV;
                     break;
-#if 0
-                case AV_CODEC_ID_XVID:
-                    video_format = VIDEO_XVID;
+#ifdef XVID_VIDEO_FORMAT
+                case AV_CODEC_ID_MPEG4:
+                    video_format =
+                        (codecContext->codec_tag == MKTAG('X','V','I','D')) ?
+                        VIDEO_XVID : VIDEO_DIVX;
                     break;
 #endif
                 default:
@@ -2922,14 +2938,14 @@ void AvFormatDecoder::HandleGopStart(
 
             m_parent->SetKeyframeDistance(m_keyframeDist);
 
-#if 0
+#ifdef UPDATE_LENGTH_FROM_KEYFRAMES
             // also reset length
             QMutexLocker locker(&m_positionMapLock);
             if (!m_positionMap.empty())
             {
                 long long index       = m_positionMap.back().index;
                 long long totframes   = index * m_keyframeDist;
-                uint length = (uint)((totframes * 1.0F) / m_fps);
+                auto length = secondsFromFloat(totframes / m_fps);
                 m_parent->SetFileLength(length, totframes);
             }
 #endif
@@ -2948,7 +2964,7 @@ void AvFormatDecoder::HandleGopStart(
                 last_frame = m_positionMap.back().index;
         }
 
-#if 0
+#ifdef DEBUG_POSITION_MAP
         LOG(VB_PLAYBACK, LOG_DEBUG, LOC +
             QString("framesRead: %1 last_frame: %2 keyframedist: %3")
                 .arg(m_framesRead) .arg(last_frame) .arg(m_keyframeDist));
@@ -2986,7 +3002,7 @@ void AvFormatDecoder::HandleGopStart(
             }
         }
 
-#if 0
+#ifdef UPDATE_LENGTH_FROM_BITRATE
         // If we are > 150 frames in and saw no positionmap at all, reset
         // length based on the actual bitrate seen so far
         if (m_framesRead > 150 && !m_recordingHasPositionMap && !m_livetv)
@@ -2994,7 +3010,7 @@ void AvFormatDecoder::HandleGopStart(
             m_bitrate = (int)((pkt->pos * 8 * m_fps) / (m_framesRead - 1));
             float bytespersec = (float)m_bitrate / 8;
             float secs = m_ringBuffer->GetRealFileSize() * 1.0F / bytespersec;
-            m_parent->SetFileLength((int)(secs), (int)(secs * m_fps));
+            m_parent->SetFileLength(secondsFromFloat(secs), (int)(secs * m_fps));
         }
 #endif
     }

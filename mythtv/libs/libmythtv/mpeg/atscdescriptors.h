@@ -12,6 +12,9 @@
 
 #include "mpegdescriptors.h"
 
+// Return the text from the audio descriptor, instead of "TODO".
+//#define ATSC_AUDIO_DESCRIPTOR_TEXT
+
 class MTV_PUBLIC MultipleStringStructure
 {
   public:
@@ -298,7 +301,7 @@ class AC3AudioStreamDescriptor : public MPEGDescriptor
     // NOLINTNEXTLINE(readability-convert-member-functions-to-static)
     QString Text(void) const
     { // TODO
-#if 0
+#ifdef ATSC_AUDIO_DESCRIPTOR_TEXT
         char *tmp = new char[TextLength()+2];
         if (IsTextLatin1())
         {

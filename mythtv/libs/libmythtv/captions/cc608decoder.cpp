@@ -16,6 +16,17 @@
 
 #define DEBUG_XDS 0
 
+// Log the attribute and miscellaneous control codes.  This also needs
+// "-v vbi --loglevel debug".
+//#define DEBUG_CC608_CONTROL_CODES
+
+// A function to calculate the parity of a byte.  Nothing calls it.
+//#define UNUSED_ODD_PARITY
+
+// List the types of XDS program packets that are recognized but ignored.  If
+// enabled, they are no longer logged as unknown.
+//#define XDS_UNHANDLED_PROGRAM_PACKETS
+
 static const std::array<const uint8_t,256> vbi_bit_reverse
 {
     0x00, 0x80, 0x40, 0xc0, 0x20, 0xa0, 0x60, 0xe0,
@@ -247,7 +258,7 @@ void CC608Decoder::FormatControlCode(std::chrono::milliseconds tc, size_t field,
     switch (b1 & 0x07)
     {
     case 0x00:          //attribute
-#if 0
+#ifdef DEBUG_CC608_CONTROL_CODES
         LOG(VB_VBI, LOG_DEBUG,
             QString("<ATTRIBUTE %1 %2>").arg(b1).arg(b2));
 #endif
@@ -302,10 +313,10 @@ void CC608Decoder::FormatControlCode(std::chrono::milliseconds tc, size_t field,
         break;
     case 0x04:          //misc
     case 0x05:          //misc + F
-#if 0
+#ifdef DEBUG_CC608_CONTROL_CODES
         LOG(VB_VBI, LOG_DEBUG,
-            QString("ccmode %1 cmd %2").arg(m_ccMode)
-            .arg(b2, 2, 16, '0'));
+            QString("ccmode %1 cmd %2").arg(m_ccMode[field])
+            .arg(b2, 2, 16, QChar('0')));
 #endif
         switch (b2)
         {
@@ -904,7 +915,7 @@ static int8_t Printable(uint8_t c)
     return IsPrintable(c) ? (c & 0x7F) : '.';
 }
 
-#if 0
+#ifdef UNUSED_ODD_PARITY
 static int OddParity(unsigned char c)
 {
     c ^= (c >> 4); c ^= (c >> 2); c ^= (c >> 1);
@@ -1446,7 +1457,7 @@ bool CC608Decoder::XDSPacketParseProgram(
                 .arg(rating_system).arg(tv_rating).arg(movie_rating));
         }
     }
-#if 0
+#ifdef XDS_UNHANDLED_PROGRAM_PACKETS
     else if (b2 == 0x07)
         ; // caption
     else if (b2 == 0x08)

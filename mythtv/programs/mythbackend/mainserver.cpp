@@ -82,6 +82,17 @@
 #include "backendcontext.h"
 #include "scheduler.h"
 
+// Text describing the recording that is being deleted.  Nothing uses it.
+//#define UNUSED_DELETE_LOG_INFO
+
+// Log each step when slowly truncating a file.  This also needs
+// "-v file --loglevel debug".
+//#define DEBUG_TRUNCATE
+
+// Include the number of each type of connection in the status that is sent to
+// systemd.
+//#define SYSTEMD_CONNECTION_COUNTS
+
 /** Milliseconds to wait for an existing thread from
  *  process request thread pool.
  */
@@ -2352,7 +2363,7 @@ void MainServer::DoDeleteThread(DeleteStruct *ds)
 
     m_deletelock.lock();
 
-#if 0
+#ifdef UNUSED_DELETE_LOG_INFO
     QString logInfo = QString("recording id %1 (chanid %2 at %3)")
         .arg(ds->m_recordedid)
         .arg(ds->m_chanid)
@@ -2771,7 +2782,7 @@ bool MainServer::TruncateAndClose(ProgramInfo *pginfo, int fd,
     int count = 0;
     while (fsize > 0)
     {
-#if 0
+#ifdef DEBUG_TRUNCATE
         LOG(VB_FILE, LOG_DEBUG, LOC + QString("Truncating '%1' to %2 MB")
                 .arg(filename).arg(fsize / (1024.0 * 1024.0), 0, 'f', 2));
 #endif
@@ -3113,7 +3124,7 @@ void MainServer::DoHandleDeleteRecording(
     }
     else
     {
-#if 0
+#ifdef UNUSED_DELETE_LOG_INFO
         QString logInfo = QString("chanid %1")
             .arg(recinfo.toString(ProgramInfo::kRecordingKey));
 #endif
@@ -8174,7 +8185,7 @@ void MainServer::UpdateSystemdStatus (void)
     else
         status2 << QString("Slave backend.");
 
-#if 0
+#ifdef SYSTEMD_CONNECTION_COUNTS
     // Count connections
     {
         int playback = 0, frontend = 0, monitor = 0, slave = 0, media = 0;

@@ -66,6 +66,22 @@
 #include HDHOMERUN_HEADERFILE
 #endif
 
+// Tell the user to run "mythfilldatabase --manual" if they are using an
+// external grabber.
+//#define WARN_MANUAL_CHANNEL_SETUP
+
+// Log the list of HDHomeRun devices that were found.  This also needs
+// "--loglevel debug".
+//#define DEBUG_HDHOMERUN_DEVICES
+
+// Log each step of loading an input group.  This also needs
+// "--loglevel debug".
+//#define DEBUG_INPUT_GROUPS
+
+// Show a button to set up the analog half of a hybrid card.  The button no
+// longer exists.  This needs to be updated before it will compile.
+//#define HYBRID_ANALOG_BUTTON
+
 VideoSourceSelector::VideoSourceSelector(uint    _initial_sourceid,
                                          QString _card_types,
                                          bool    _must_have_mplexid) :
@@ -689,7 +705,7 @@ XMLTV_generic_config::XMLTV_generic_config(const VideoSource& _parent,
 void XMLTV_generic_config::Save()
 {
     GroupSetting::Save();
-#if 0
+#ifdef WARN_MANUAL_CHANNEL_SETUP
     QString err_msg = QObject::tr(
         "You MUST run 'mythfilldatabase --manual' the first time,\n"
         "instead of just 'mythfilldatabase'.\nYour grabber does not provide "
@@ -1629,14 +1645,14 @@ void HDHomeRunConfigurationGroup::FillDeviceList(void)
         m_deviceList[tmpdevice.m_deviceId] = tmpdevice;
     }
 
-#if 0
+#ifdef DEBUG_HDHOMERUN_DEVICES
     // Debug dump of cards
     QMap<QString, HDHomeRunDevice>::iterator debugit;
     for (debugit = m_deviceList.begin(); debugit != m_deviceList.end(); ++debugit)
     {
         LOG(VB_GENERAL, LOG_DEBUG, QString("%1: %2 %3")
-            .arg(debugit.key()).arg((*debugit).model)
-            .arg((*debugit).cardip));
+            .arg(debugit.key()).arg((*debugit).m_model)
+            .arg((*debugit).m_cardIp));
     }
 #endif
 }
@@ -3088,7 +3104,7 @@ class InputGroup : public TransMythUIComboBoxSetting
 
 void InputGroup::Load(void)
 {
-#if 0
+#ifdef DEBUG_INPUT_GROUPS
     LOG(VB_GENERAL, LOG_DEBUG, QString("InputGroup::Load() %1 %2")
             .arg(m_groupNum).arg(m_cardInput.getInputID()));
 #endif
@@ -3137,7 +3153,7 @@ void InputGroup::Load(void)
     if (m_groupNum < selected_groupids.size())
         m_groupId = selected_groupids[m_groupNum];
 
-#if 0
+#ifdef DEBUG_INPUT_GROUPS
     LOG(VB_GENERAL, LOG_DEBUG, QString("Group num: %1 id: %2")
             .arg(m_groupNum).arg(m_groupId));
     {
@@ -3156,7 +3172,7 @@ void InputGroup::Load(void)
         bool sel = (m_groupId == grpid[i]);
         index = sel ? i : index;
 
-#if 0
+#ifdef DEBUG_INPUT_GROUPS
         LOG(VB_GENERAL, LOG_DEBUG, QString("grpid %1, name '%2', i %3, s %4")
                 .arg(grpid[i]).arg(names[i]) .arg(index).arg(sel ? "T" : "F"));
 #endif
@@ -3164,7 +3180,7 @@ void InputGroup::Load(void)
         addSelection(names[i], QString::number(grpid[i]), sel);
     }
 
-#if 0
+#ifdef DEBUG_INPUT_GROUPS
     LOG(VB_GENERAL, LOG_DEBUG, QString("Group index: %1").arg(index));
 #endif
 
@@ -4060,7 +4076,7 @@ void DVBConfigurationGroup::probeCard(const QString &videodevice)
                 m_tuningDelay->setValueMs(200ms);
             }
 
-#if 0 // frontends on hybrid DVB-T/Analog cards
+#ifdef HYBRID_ANALOG_BUTTON // frontends on hybrid DVB-T/Analog cards
             QString short_name = remove_chaff(frontend_name);
             m_buttonAnalog->setVisible(
                 short_name.startsWith("zarlink zl10353",
@@ -4088,7 +4104,7 @@ void DVBConfigurationGroup::probeCard(const QString &videodevice)
                 m_channelTimeout->setValueMs(5.5s);
             }
 
-#if 0 // frontends on hybrid DVB-T/Analog cards
+#ifdef HYBRID_ANALOG_BUTTON // frontends on hybrid DVB-T/Analog cards
             if (frontend_name.toLower().indexOf("usb") < 0)
             {
                 m_buttonAnalog->setVisible(

@@ -23,6 +23,14 @@
 #include "ClassicLogoDetector.h"
 #include "ClassicSceneChangeDetector.h"
 
+// Calculate the number of frames flagged per second, after the last frame.
+// Nothing uses the value.
+//#define UNUSED_FLAG_FPS
+
+// Flag the frames that show a rating symbol.  The function to look for the
+// symbol doesn't exist.  This needs to be updated before it will compile.
+//#define DETECT_RATING_SYMBOL
+
 enum frameAspects : std::uint8_t {
     COMM_ASPECT_NORMAL = 0,
     COMM_ASPECT_WIDE,
@@ -581,13 +589,12 @@ bool ClassicCommDetector::go()
 
     if (m_showProgress)
     {
-#if 0
-        float elapsed = flagTime.elapsed() / 1000.0;
+#ifdef UNUSED_FLAG_FPS
+        float elapsed = flagTime.elapsed() / 1000.0F;
+        [[maybe_unused]] float flagFPS { 0.0F };
 
-        if (elapsed)
-            flagFPS = currentFrameNumber / elapsed;
-        else
-            flagFPS = 0.0;
+        if (elapsed != 0.0F)
+            flagFPS = m_framesProcessed / elapsed;
 #endif
 
         if (myTotalFrames)
@@ -935,7 +942,7 @@ void ClassicCommDetector::ProcessFrame(MythVideoFrame *frame,
             m_logoDetector->doesThisFrameContainTheFoundLogo(frame);
     }
 
-#if 0
+#ifdef DETECT_RATING_SYMBOL
     if ((m_commDetectMethod == COMM_DETECT_ALL) &&
         (CheckRatingSymbol()))
     {

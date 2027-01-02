@@ -9,6 +9,10 @@
 #include <memory>
 #include "mythbaseexp.h"
 
+// Let the user choose whether sorting is case sensitive.  The comparison
+// function always seems to ignore case, so the setting has no effect.
+//#define ENABLE_CASE_SENSITIVE_SORT
+
 enum SortPrefixMode : std::uint8_t
 {
     SortPrefixKeep,

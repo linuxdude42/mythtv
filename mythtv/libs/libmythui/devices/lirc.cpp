@@ -39,6 +39,10 @@
 
 #define LOC      QString("LIRC: ")
 
+// Log when the LIRC thread starts and stops.  This also needs
+// "--loglevel debug".
+//#define DEBUG_LIRC_THREAD
+
 #ifndef __suseconds_t
 #ifdef Q_OS_MACOS
 // NOLINTNEXTLINE(bugprone-reserved-identifier)
@@ -408,7 +412,7 @@ void LIRC::Process(const QByteArray &data)
 void LIRC::run(void)
 {
     RunProlog();
-#if 0
+#ifdef DEBUG_LIRC_THREAD
     LOG(VB_GENERAL, LOG_DEBUG, LOC + "run -- start");
 #endif
     /* Process all events read */
@@ -473,7 +477,7 @@ void LIRC::run(void)
         for (const auto & code : std::as_const(codes))
             Process(code);
     }
-#if 0
+#ifdef DEBUG_LIRC_THREAD
     LOG(VB_GENERAL, LOG_DEBUG, LOC + "run -- end");
 #endif
     RunEpilog();

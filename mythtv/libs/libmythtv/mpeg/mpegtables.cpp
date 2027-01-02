@@ -14,6 +14,18 @@
 #include "mpegtables.h"
 #include "splicedescriptors.h"
 
+// Check for teletext and subtitle descriptors when normalizing the stream ID.
+// This isn't needed unless they are given a stream ID of their own.
+//#define NORMALIZE_TELETEXT_SUBTITLES
+
+// Log each Program Map Table as it is parsed.  This also needs
+// "-v siparser --loglevel debug".
+//#define DEBUG_PMT_PARSE
+
+// Log each conditional access descriptor when checking if a program or stream
+// is encrypted.
+//#define DEBUG_CA_DESCRIPTORS
+
 const std::array<const uint8_t,8> DEFAULT_PAT_HEADER
 {
     0x00, // TableID::PAT
@@ -88,7 +100,7 @@ uint StreamID::Normalize(uint stream_id, const desc_list_t &desc,
     if (reg == "EAC3")
         return EAC3Audio;
 
-#if 0
+#ifdef NORMALIZE_TELETEXT_SUBTITLES
     // not needed while there is no specific stream id for these
     if (MPEGDescriptor::Find(desc, DescriptorID::teletext) ||
         MPEGDescriptor::Find(desc, DescriptorID::subtitling))
@@ -480,13 +492,13 @@ void ProgramMapTable::Parse() const
     {
         m_ptrs.push_back(pos);
         pos += 5 + StreamInfoLength(i);
-#if 0
+#ifdef DEBUG_PMT_PARSE
         LOG(VB_SIPARSER, LOG_DEBUG, QString("Parsing PMT(0x%1) i(%2) len(%3)")
                 .arg((uint64_t)this, 0, 16) .arg(i) .arg(StreamInfoLength(i)));
 #endif
     }
     m_ptrs.push_back(pos);
-#if 0
+#ifdef DEBUG_PMT_PARSE
     LOG(VB_SIPARSER, LOG_DEBUG, QString("Parsed PMT(0x%1)\n%2")
             .arg((uint64_t)this, 0, 16) .arg(toString()));
 #endif
@@ -585,7 +597,7 @@ bool ProgramMapTable::IsProgramEncrypted(void) const
         encryption_system[cad.PID()] = cad.SystemID();
         encrypted |= cad.SystemID();
 
-#if 0
+#ifdef DEBUG_CA_DESCRIPTORS
         LOG(VB_GENERAL, LOG_INFO, "DTVsm: " + cad.toString());
 #endif
     }
@@ -612,7 +624,7 @@ bool ProgramMapTable::IsStreamEncrypted(uint pid) const
             continue;
         encryption_system[cad.PID()] = cad.SystemID();
         encrypted |= cad.SystemID();
-#if 0
+#ifdef DEBUG_CA_DESCRIPTORS
         LOG(VB_GENERAL, LOG_INFO, "DTVsm: " + cad.toString());
 #endif
     }

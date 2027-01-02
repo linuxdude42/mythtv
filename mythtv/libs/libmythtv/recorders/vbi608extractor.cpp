@@ -26,6 +26,10 @@
 
 #define LOC QString("VBI608Extractor: ")
 
+// Log the start and rate of the clock found in each line.  This also needs
+// "-v vbi --loglevel debug".
+//#define DEBUG_VBI_CLOCKS
+
 static void print(
     const QList<uint>  &raw_minimas, const QList<uint>  &raw_maximas,
     const QList<float> &minimas,     const QList<float> &maximas)
@@ -246,7 +250,7 @@ bool VBI608Extractor::FindClocks(const unsigned char *buf, uint width)
         return false;
     }
 
-#if 0
+#ifdef DEBUG_VBI_CLOCKS
     LOG(VB_VBI, LOG_DEBUG, LOC + QString("FindClocks: Clock start %1, rate %2")
             .arg(m_start).arg(m_rate));
 #endif

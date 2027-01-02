@@ -18,6 +18,11 @@
 
 #include "libmythbase/mythlogging.h"
 
+// Add more of the optional properties for a music track, such as the
+// publisher and language.  Some of the properties in the list have already
+// been added.
+//#define UPNP_EXTRA_MUSIC_PROPERTIES
+
 inline QString GetBool( bool bVal ) { return( bVal ? "1" : "0" ); }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -532,7 +537,7 @@ CDSObject *CDSObject::CreateMusicTrack( const QString& sId, const QString& sTitl
     pObject->AddProperty( new Property( "albumArtURI", "upnp", false, "", true)); // MED
     pObject->AddProperty( new Property( "albumArtURI", "upnp", false, "", true)); // LRG
 
-#if 0
+#ifdef UPNP_EXTRA_MUSIC_PROPERTIES
     pObject->AddProperty( new Property( "publisher"       , "dc"   ));
     pObject->AddProperty( new Property( "language"        , "dc"   ));
     pObject->AddProperty( new Property( "relation"        , "dc"   ));

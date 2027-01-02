@@ -22,6 +22,10 @@
 #include "libmythui/mythuibutton.h"
 #include "libmythui/mythuibuttonlist.h"
 
+// Handle clicks on the lists of languages and countries.  The functions no
+// longer exist.  This needs to be updated before it will compile.
+//#define LANGUAGE_LIST_CLICKS
+
 LanguageSelection::LanguageSelection(MythScreenStack *parent, bool exitOnFinish)
                  :MythScreenType(parent, "LanguageSelection"),
                   m_exitOnFinish(exitOnFinish),
@@ -60,7 +64,7 @@ bool LanguageSelection::Create(void)
         return false;
     }
 
-#if 0
+#ifdef LANGUAGE_LIST_CLICKS
     connect(m_countryList, &MythUIButton::Clicked, this, &LanguageSelection::LocaleClicked);
     connect(m_languageList, &MythUIButton::Clicked, this, &LanguageSelection::LanguageClicked);
 #endif

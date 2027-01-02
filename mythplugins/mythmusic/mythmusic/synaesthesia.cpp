@@ -28,6 +28,10 @@
 #include "mainvisual.h"
 #include "synaesthesia.h"
 
+// Draw on an SDL surface with an SDL palette, instead of on a QImage.  This
+// needs to be updated before it will compile.
+//#define USE_SDL_SURFACE
+
 Synaesthesia::Synaesthesia(void)
 {
     m_fps = 29;
@@ -131,7 +135,7 @@ void Synaesthesia::resize(const QSize &newsize)
         m_outputImage->setColor(i, qRgba(m_palette[i * 3], m_palette[(i * 3) + 1],
                                       m_palette[(i * 3) + 2], 255));
 
-#if 0
+#ifdef USE_SDL_SURFACE
     surface = SDL_SetVideoMode(size.width(), size.height(), 8, 0);
 
     if (!surface)

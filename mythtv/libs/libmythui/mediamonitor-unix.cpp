@@ -52,6 +52,10 @@ extern "C" {
 }
 #endif
 
+// Log each CDROM or other device that is found.  This also needs
+// "-v media --loglevel debug".
+//#define DEBUG_MEDIA_DEVICES
+
 
 #if HAVE_FSTAB_H
 #ifndef MNTTYPE_ISO9660
@@ -542,7 +546,7 @@ QStringList MediaMonitorUnix::GetCDROMBlockDevices(void)
                 && xml_parser.name().toString() == "node")
         {
             const QString &name = xml_parser.attributes().value("name").toString();
-#if 0
+#ifdef DEBUG_MEDIA_DEVICES
             LOG(VB_MEDIA, LOG_DEBUG, LOC + "GetCDROMBlockDevices: name: " + name);
 #endif
             if (!name.isEmpty())
@@ -728,7 +732,7 @@ bool MediaMonitorUnix::AddDevice(struct fstab * mep)
     if (!mep)
         return false;
 
-#if 0
+#ifdef DEBUG_MEDIA_DEVICES
     QString devicePath( mep->fs_spec );
     LOG(VB_GENERAL, LOG_DEBUG, "AddDevice - " + devicePath);
 #endif
@@ -766,7 +770,7 @@ bool MediaMonitorUnix::AddDevice(struct fstab * mep)
         strstr(mep->fs_vfstype, MNTTYPE_AUTO))
     {
         is_cdrom = true;
-#if 0
+#ifdef DEBUG_MEDIA_DEVICES
         LOG(VB_GENERAL, LOG_DEBUG, "Device is a CDROM");
 #endif
     }

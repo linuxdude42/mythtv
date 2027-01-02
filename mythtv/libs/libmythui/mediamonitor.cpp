@@ -36,6 +36,10 @@
 #include "mediamonitor-unix.h"
 #endif
 
+// Log each device that isn't ignored, and the list of paths to ignore.  This
+// also needs "-v media --loglevel debug".
+//#define DEBUG_MEDIA_IGNORE
+
 static const QString sLocation = QObject::tr("Media Monitor");
 
 MediaMonitor *MediaMonitor::s_monitor = nullptr;
@@ -783,7 +787,7 @@ bool MediaMonitor::shouldIgnore(const MythMediaDevice* device)
                  "Ignoring device: " + device->getDevicePath());
         return true;
     }
-#if 0
+#ifdef DEBUG_MEDIA_IGNORE
     else
     {
         LOG(VB_MEDIA, LOG_DEBUG,

@@ -40,6 +40,9 @@
 #include "libmythbase/mythdirs.h"
 #include "libmythbase/mythlogging.h"
 
+// A function to parse the Range header of a request.  Nothing calls it.
+//#define UNUSED_REQUEST_RANGE
+
 /*
  * Constants
  */
@@ -344,7 +347,7 @@ static qlonglong inline ContentRange(const QNetworkReply *reply,
     return static_cast<qlonglong>(len);
 }
 
-#if 0
+#ifdef UNUSED_REQUEST_RANGE
 static bool inline RequestRange(const QNetworkRequest &request,
     qlonglong &first, qlonglong &last)
 {

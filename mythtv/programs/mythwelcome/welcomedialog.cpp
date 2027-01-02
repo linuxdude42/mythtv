@@ -30,6 +30,9 @@
 #include "welcomedialog.h"
 #include "welcomesettings.h"
 
+// Log each SHUTDOWN_COUNTDOWN event that is received.
+//#define DEBUG_SHUTDOWN_COUNTDOWN
+
 static constexpr std::chrono::milliseconds UPDATE_STATUS_INTERVAL { 30s };
 static constexpr std::chrono::milliseconds UPDATE_SCREEN_INTERVAL { 15s };
 
@@ -187,7 +190,7 @@ void WelcomeDialog::customEvent(QEvent *e)
         }
         else if (me->Message().startsWith("SHUTDOWN_COUNTDOWN"))
         {
-#if 0
+#ifdef DEBUG_SHUTDOWN_COUNTDOWN
             LOG(VB_GENERAL, LOG_NOTICE,
                 "MythWelcome received a SHUTDOWN_COUNTDOWN event");
 #endif

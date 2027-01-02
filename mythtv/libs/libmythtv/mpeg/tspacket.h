@@ -14,6 +14,10 @@
 
 #include "libmythtv/mythtvexp.h"
 
+// TS packets that include the error correction data for DVB, ISDB and 8VSB.
+// Nothing uses them yet.
+//#define UNUSED_EMISSION_PACKETS
+
 // n.b. these PID relationships are only a recommendation from ATSC,
 // but seem to be universal
 //static constexpr uint16_t VIDEO_PID(uint16_t bp) { return bp+1; };
@@ -275,7 +279,7 @@ static_assert(sizeof(TSPacket) == 188,
 
 // NOLINTEND(cppcoreguidelines-pro-type-member-init)
 
-#if 0 /* not used yet */
+#ifdef UNUSED_EMISSION_PACKETS /* not used yet */
 /** \class TSDVBEmissionPacket
  *  \brief Adds DVB forward error correction data to size of packet.
  */

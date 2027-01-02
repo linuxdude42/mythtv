@@ -13,6 +13,29 @@
 
 static const QString LOC { QStringLiteral("HEVCParser ") };
 
+// Log the number of frames and keyframes once a minute.  This also needs
+// "--loglevel debug".
+//#define DEBUG_HEVC_FRAME_COUNTS
+#ifdef DEBUG_HEVC_FRAME_COUNTS
+#include "libmythbase/mythtimer.h"
+#endif
+
+// Log the type of every NAL unit.  This also needs "-v record".
+//#define DEBUG_HEVC_NAL_UNITS
+
+// Parse the data that follows the slice segment header.  This needs to be
+// updated before it will compile.
+//#define HEVC_PARSE_SLICE_DATA
+
+// Parse the rest of the slice segment header.  This is only an outline of the
+// syntax from the specification, and isn't valid C++.
+//#define HEVC_PARSE_FULL_SLICE_HEADER
+
+// Parse the rest of the video parameter set.  This is only an outline of the
+// syntax from the specification.  This needs to be updated before it will
+// compile.
+//#define HEVC_PARSE_FULL_VPS
+
 /*
   References:
   http://citeseerx.ist.psu.edu/viewdoc/download?doi=10.1.1.352.3388&rep=rep1&type=pdf
@@ -137,9 +160,9 @@ uint32_t HEVCParser::addBytes(const uint8_t  *bytes,
     m_onFrame      = false;
     m_onKeyFrame   = false;
 
-#if 0
+#ifdef DEBUG_HEVC_FRAME_COUNTS
     static MythTimer timer(MythTimer::kStartRunning);
-    static int nexttime = 60000;
+    static std::chrono::milliseconds nexttime { 1min };
 
     if (timer.elapsed() > nexttime)
     {
@@ -152,7 +175,7 @@ uint32_t HEVCParser::addBytes(const uint8_t  *bytes,
 
         m_framecnt = 0;
         m_keyframecnt = 0;
-        nexttime += 60000;
+        nexttime += 1min;
     }
 #endif
 
@@ -221,7 +244,7 @@ uint32_t HEVCParser::addBytes(const uint8_t  *bytes,
             m_nuhLayerId  = (nal_unit_header >> 3) & 0x3f;
             m_nalUnitType = (nal_unit_header >> 9) & 0x3f;
 
-#if 0
+#ifdef DEBUG_HEVC_NAL_UNITS
             LOG(VB_RECORD, LOG_INFO,
                 QString("nalTemperalId: %1, "
                         "nuhLayerId: %2, "
@@ -1246,7 +1269,7 @@ bool HEVCParser::parseSliceSegmentLayer(BitReader& br)
         return false;
 
     parseSliceSegmentHeader(br);
-#if 0
+#ifdef HEVC_PARSE_SLICE_DATA
     slice_segment_data(br);
     rbsp_slice_segment_trailing_bits(br);
 #endif
@@ -1417,7 +1440,7 @@ bool HEVCParser::parseSliceSegmentHeader(BitReader& br)
 
             m_noRaslOutputFlag = false;
 
-#if 0 // We dont' need the rest
+#ifdef HEVC_PARSE_FULL_SLICE_HEADER // We dont' need the rest
             br.get_bits(1); // short_term_ref_pic_set_sps_flag; // u(1)
             if (!short_term_ref_pic_set_sps_flag)
             {
@@ -1460,7 +1483,7 @@ bool HEVCParser::parseSliceSegmentHeader(BitReader& br)
             }
 #endif
         }
-#if 0 // We don't need the rest
+#ifdef HEVC_PARSE_FULL_SLICE_HEADER // We don't need the rest
         if (sample_adaptive_offset_enabled_flag)
         {
             br.get_bits(1); // slice_sao_luma_flag; // u(1)
@@ -1554,7 +1577,7 @@ bool HEVCParser::parseSliceSegmentHeader(BitReader& br)
         }
 #endif
     }
-#if 0 // We don't need the rest
+#ifdef HEVC_PARSE_FULL_SLICE_HEADER // We don't need the rest
     if (tiles_enabled_flag || entropy_coding_sync_enabled_flag)
     {
         br.get_ue_golomb(); // num_entry_point_offsets; // ue(v)
@@ -1956,7 +1979,7 @@ bool HEVCParser::parseVPS(BitReader& br)
             .arg(m_timeScale)
             .arg(m_fixedRate));
 
-#if 0  // We don't need the rest.
+#ifdef HEVC_PARSE_FULL_VPS  // We don't need the rest.
         uint vps_num_hrd_parameters = br.get_ue_golomb(); // ue(v)
         for (i = 0; i < vps_num_hrd_parameters; ++i)
         {
@@ -1968,7 +1991,7 @@ bool HEVCParser::parseVPS(BitReader& br)
 #endif
     }
 
-#if 0 // We don't need the rest.
+#ifdef HEVC_PARSE_FULL_VPS // We don't need the rest.
     bool vps_extension_flag = br.get_bits(1); // u(1)
     if (vps_extension_flag)
     {

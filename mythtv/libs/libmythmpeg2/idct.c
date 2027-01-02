@@ -58,7 +58,7 @@ void (* mpeg2_idct_add) (int last, int16_t * block,
 uint8_t mpeg2_clip[(3840 * 2) + 256];
 #define CLIP(i) ((mpeg2_clip + 3840)[i])
 
-#if 0
+#ifdef IDCT_FOUR_MULTIPLY_BUTTERFLY
 #define BUTTERFLY(t0,t1,W0,W1,d0,d1)	\
 do {					\
     t0 = (W0 * d0) + (W1 * d1);		\

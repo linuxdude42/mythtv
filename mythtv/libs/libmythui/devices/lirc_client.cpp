@@ -42,6 +42,10 @@
 
 #include "lirc_client.h"
 
+// Reject configuration entries that don't have a "prog" value, and ignore any
+// that are for another program.
+//#define LIRC_REQUIRE_MATCHING_PROG
+
 // clazy:excludeall=raw-environment-function
 // NOLINTBEGIN(performance-no-int-to-ptr)
 // This code uses -1 throughout as the equivalent of nullptr.
@@ -419,7 +423,7 @@ int lirc_mode(const struct lirc_state *state,
 		{
 			if(new_entry!=nullptr)
 			{
-#if 0
+#ifdef LIRC_REQUIRE_MATCHING_PROG
 				if(new_entry->prog.empty())
 				{
 					lirc_printf(state, "prog missing in "

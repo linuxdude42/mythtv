@@ -25,6 +25,10 @@ using namespace std::chrono_literals;
 
 #define LOC QString(m_peer + ": ")
 
+// Log the number of bytes sent by each write to a socket, and the running
+// total.  This also needs "-v http --loglevel debug".
+//#define DEBUG_HTTP_WRITES
+
 MythHTTPSocket::MythHTTPSocket(qintptr Socket, bool SSL, MythHTTPConfig Config)
   : m_socketFD(Socket),
     m_config(std::move(Config))
@@ -572,7 +576,7 @@ void MythHTTPSocket::Write(int64_t Written)
         m_totalWritten += wrote;
         available -= wrote;
 
-#if 0
+#ifdef DEBUG_HTTP_WRITES
         LOG(VB_HTTP, LOG_DEBUG, LOC + QString("Sent %1 bytes (cum: %2 of %3)")
             .arg(wrote).arg(m_totalWritten).arg(m_totalToSend));
 #endif

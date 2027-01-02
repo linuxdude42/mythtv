@@ -11,6 +11,10 @@
 #include "dirscan.h"
 #include "videoutils.h"
 
+// Log each directory and file that is found by the scan.  This also needs
+// "--loglevel debug".
+//#define DEBUG_DIRSCAN
+
 namespace
 {
     class ext_lookup
@@ -81,9 +85,9 @@ namespace
                 }
                 else
                 {
-#if 0
+#ifdef DEBUG_DIRSCAN
                     LOG(VB_GENERAL, LOG_DEBUG, 
-                        QString(" -- Dir : %1").arg(entry.!absoluteFilePath()));
+                        QString(" -- Dir : %1").arg(entry.absoluteFilePath()));
 #endif
                     DirectoryHandler *dh =
                             handler->newDir(entry.fileName(),
@@ -97,7 +101,7 @@ namespace
 
             if (add_as_file)
             {
-#if 0
+#ifdef DEBUG_DIRSCAN
                 LOG(VB_GENERAL, LOG_DEBUG,
                     QString(" -- File : %1").arg(entry.fileName()));
 #endif
@@ -167,7 +171,7 @@ namespace
                 !fileName.endsWith("VIDEO_TS") &&
                 !fileName.endsWith("BDMV"))
             {
-#if 0
+#ifdef DEBUG_DIRSCAN
                 LOG(VB_GENERAL, LOG_DEBUG,
                     QString(" -- Dir : %1").arg(fileName));
 #endif
@@ -211,8 +215,8 @@ namespace
 
                 if (URL.startsWith("/"))
                     URL = URL.right(URL.length() - 1);
-#if 0
-                LOG(VB_GENERAL, LOG_GENERAL,
+#ifdef DEBUG_DIRSCAN
+                LOG(VB_GENERAL, LOG_DEBUG,
                     QString(" -- File Filename: %1 URL: %2 Suffix: %3 Host: %4")
                         .arg(fileName).arg(URL).arg(suffix).arg(QString(host)));
 #endif

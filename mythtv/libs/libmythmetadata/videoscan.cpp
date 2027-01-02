@@ -23,6 +23,10 @@
 #include "dbaccess.h"
 #include "dirscan.h"
 
+// Log the name and host of each file that is handled by the scan.  This also
+// needs "--loglevel debug".
+//#define DEBUG_VIDEOSCAN
+
 const QEvent::Type VideoScanChanges::kEventType =
     (QEvent::Type) QEvent::registerEventType();
 
@@ -52,7 +56,7 @@ namespace
                         const QString &host) override // DirectoryHandler
 
         {
-#if 0
+#ifdef DEBUG_VIDEOSCAN
             LOG(VB_GENERAL, LOG_DEBUG,
                 QString("handleFile: %1 :: %2").arg(fq_file_name).arg(host));
 #endif

@@ -21,6 +21,10 @@
 #include "mythmainwindow.h"
 #include "mythfontproperties.h"
 
+// Use the scroll rates in a theme as a percentage of 70Hz, instead of as
+// pixels per second.
+//#define SCROLL_RATE_AS_PERCENT
+
 MythUIText::MythUIText(MythUIType *parent, const QString &name)
     : MythUIType(parent, name)
     , m_font(new MythFontProperties())
@@ -42,7 +46,7 @@ MythUIText::MythUIText(const QString &text, const MythFontProperties &font,
     , m_defaultMessage(text)
     , m_font(new MythFontProperties())
 {
-#if 0 // Not currently used
+#ifdef MYTHUITEXT_ALTERNATE_AREA // Not currently used
     m_usingAltArea = false;
 #endif
 
@@ -220,7 +224,7 @@ void MythUIText::SetFontState(const QString &state)
     }
 }
 
-#if 0 // Not currently used
+#ifdef MYTHUITEXT_ALTERNATE_AREA // Not currently used
 void MythUIText::UseAlternateArea(bool useAlt)
 {
     if (useAlt && m_altDisplayRect.width() > 1)
@@ -1634,7 +1638,7 @@ bool MythUIText::ParseElement(
             tmp = element.attribute("rate");
             if (!tmp.isEmpty())
             {
-#if 0 // scroll rate as a percentage of 70Hz
+#ifdef SCROLL_RATE_AS_PERCENT // scroll rate as a percentage of 70Hz
                 float percent = tmp.toFloat() / 100.0;
                 m_scrollForwardRate = percent;
 #else // scroll rate as pixels per second
@@ -1646,7 +1650,7 @@ bool MythUIText::ParseElement(
             tmp = element.attribute("returnrate");
             if (!tmp.isEmpty())
             {
-#if 0 // scroll rate as a percentage of 70Hz
+#ifdef SCROLL_RATE_AS_PERCENT // scroll rate as a percentage of 70Hz
                 float percent = tmp.toFloat() / 100.0;
                 m_scrollReturnRate = percent;
 #else // scroll rate as pixels per second

@@ -12,6 +12,10 @@ extern "C" {
 // mythtv
 #include "libmythbase/mythlogging.h"
 
+// Log the name and value of every metadata tag in the file.  This also needs
+// "--loglevel debug".
+//#define DEBUG_MP4_TAGS
+
 /*!
  * \copydoc MetaIO::write()
  */
@@ -90,17 +94,17 @@ MusicMetadata* MetaIOMP4::read(const QString &filename)
     if (avformat_find_stream_info(p_context, nullptr) < 0)
         return nullptr;
 
-#if 0
+#ifdef DEBUG_MP4_TAGS
     //### Debugging, enable to dump a list of all field names/values found
 
-    AVDictionaryEntry *tag = av_dict_get(p_context->metadata, "\0", nullptr,
-                                         AV_METADATA_IGNORE_SUFFIX);
+    AVDictionaryEntry *tag = av_dict_get(p_context->metadata, "", nullptr,
+                                         AV_DICT_IGNORE_SUFFIX);
     while (tag != nullptr)
     {
         LOG(VB_GENERAL, LOG_DEBUG, QString("Tag: %1 Value: %2")
                 .arg(tag->key) .arg(QString::fromUtf8(tag->value)));
-        tag = av_dict_get(p_context->metadata, "\0", tag,
-                          AV_METADATA_IGNORE_SUFFIX);
+        tag = av_dict_get(p_context->metadata, "", tag,
+                          AV_DICT_IGNORE_SUFFIX);
     }
     //####
 #endif

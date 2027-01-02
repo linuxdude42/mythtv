@@ -63,6 +63,10 @@
 
 #define LOC      QString("CardUtil: ")
 
+// Log the device name used to look up each type of DVB device.  This also
+// needs "-v record --loglevel debug".
+//#define DEBUG_DVB_DEVICE_NAME
+
 QString CardUtil::GetScanableInputTypes(void)
 {
     QStringList inputTypes {};
@@ -2971,7 +2975,7 @@ std::vector<uint> CardUtil::GetLiveTVInputList(void)
 QString CardUtil::GetDeviceName(dvb_dev_type_t type, const QString &device)
 {
     QString devname = QString(device);
-#if 0
+#ifdef DEBUG_DVB_DEVICE_NAME
     LOG(VB_RECORD, LOG_DEBUG, LOC + QString("DVB Device (%1)").arg(devname));
 #endif
 

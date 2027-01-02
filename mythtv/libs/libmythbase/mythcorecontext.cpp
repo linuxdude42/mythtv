@@ -57,6 +57,13 @@
 
 #define LOC      QString("MythCoreContext::%1(): ").arg(__func__)
 
+// Stop the logging threads when the core context is destroyed.  The
+// MythContext destructor has already done this.
+//#define STOP_LOGGING_IN_DTOR
+
+// Log every URL created by GenMythURL().  This also needs "--loglevel debug".
+//#define DEBUG_MYTH_URL
+
 MythCoreContext *gCoreContext = nullptr;
 
 class MythCoreContextPrivate : public QObject
@@ -177,7 +184,7 @@ MythCoreContextPrivate::~MythCoreContextPrivate()
 
     // This has already been run in the MythContext dtor.  Do we need it here
     // too?
-#if 0
+#ifdef STOP_LOGGING_IN_DTOR
     logStop(); // need to shutdown db logger before we kill db
 #endif
 
@@ -791,7 +798,7 @@ QString MythCoreContext::GenMythURL(const QString& host, int port, QString path,
 	  path = QString("/") + path;
     ret.setPath(path);
 
-#if 0
+#ifdef DEBUG_MYTH_URL
     LOG(VB_GENERAL, LOG_DEBUG, LOC +
         QString("GenMythURL returning %1").arg(ret.toString()));
 #endif

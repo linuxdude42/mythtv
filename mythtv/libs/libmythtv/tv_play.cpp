@@ -80,6 +80,13 @@
 
 #define LOC      QString("TV::%1(): ").arg(__func__)
 
+// Log each program that is added to or removed from the list of pending
+// recordings, and which dialog is shown.  This also needs "--loglevel debug".
+//#define DEBUG_ASK_ALLOW
+
+// A list of the fields in the channel editor.  Nothing uses it.
+//#define UNUSED_CHANNEL_EDIT_KEYS
+
 static int comp_originalAirDate_rev(const ProgramInfo *a, const ProgramInfo *b)
 {
     QDate dt1 = a->GetOriginalAirDate().isValid() ?
@@ -1630,9 +1637,9 @@ void TV::AskAllowRecording(const QStringList &Msg, int Timeuntil, bool HasRec, b
     if (Timeuntil > 0)
     {
         // add program to list
-#if 0
+#ifdef DEBUG_ASK_ALLOW
         LOG(VB_GENERAL, LOG_DEBUG, LOC + "AskAllowRecording -- " +
-            QString("adding '%1'").arg(info->m_title));
+            QString("adding '%1'").arg(info->GetTitle()));
 #endif
         QDateTime expiry = MythDate::current().addSecs(Timeuntil);
         m_askAllowPrograms[key] = AskProgramInfo(expiry, HasRec, HasLater, info);
@@ -1677,9 +1684,9 @@ void TV::ShowOSDAskAllow()
     m_askAllowPrograms.removeIf( [timeNow](auto it2) {
         if ((*it2).m_expiry > timeNow)
             return false;
-#if 0
+#ifdef DEBUG_ASK_ALLOW
         LOG(VB_GENERAL, LOG_DEBUG, LOC + "-- " +
-            QString("removing '%1'").arg((*it2).m_info->m_title));
+            QString("removing '%1'").arg((*it2).m_info->GetTitle()));
 #endif
         delete (*it2).m_info;
         return true;
@@ -1769,7 +1776,7 @@ void TV::ShowOSDAskAllow()
     }
     else if (conflict_count == 1 && ((*it).m_info->GetInputID() == cardid))
     {
-#if 0
+#ifdef DEBUG_ASK_ALLOW
         LOG(VB_GENERAL, LOG_DEBUG, LOC + "UpdateOSDAskAllowDialog -- " +
             "kAskAllowOneRec");
 #endif
@@ -8047,7 +8054,7 @@ bool TV::HandleOSDChannelEdit(const QString& Action)
  */
 void TV::ChannelEditAutoFill(InfoMap &Info)
 {
-#if 0
+#ifdef UNUSED_CHANNEL_EDIT_KEYS
     const QString keys[4] = { "XMLTV", "callsign", "channame", "channum", };
 #endif
 

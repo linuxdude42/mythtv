@@ -47,6 +47,10 @@ static constexpr int PTHREAD_NULL { 0 };
 
 #define LOC     QString("JobQueue: ")
 
+// Log each job that is ignored when recovering the job queue.  This also
+// needs "-v jobqueue".
+//#define DEBUG_RECOVER_QUEUE
+
 // Consider anything less than 4 hours as a "recent" job.
 static constexpr int64_t kRecentInterval {4LL * 60 * 60};
 
@@ -1636,7 +1640,7 @@ void JobQueue::RecoverQueue(bool justOld)
             }
             else
             {
-#if 0
+#ifdef DEBUG_RECOVER_QUEUE
                 msg = QString("RecoverQueue: Ignoring '%1' for %2 "
                               "in '%3' state.")
                               .arg(JobText((*it).type))

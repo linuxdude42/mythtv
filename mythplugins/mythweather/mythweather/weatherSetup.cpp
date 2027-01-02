@@ -708,7 +708,7 @@ bool SourceSetup::Create()
 
     connect(m_sourceList, &MythUIButtonList::itemSelected,
             this, qOverload<MythUIButtonListItem *>(&SourceSetup::sourceListItemSelected));
-#if 0
+#ifdef UPDATE_SOURCE_ON_FOCUS
     connect(m_sourceList, &MythUIButtonList::TakingFocus,
             this, qOverload<>(&SourceSetup::sourceListItemSelected));
 #endif

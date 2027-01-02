@@ -35,6 +35,13 @@
 #include <cstdlib>
 #endif
 
+// Print the state of the database connections if any are still open at exit.
+// This uses cout because logging has already been stopped.
+//#define DEBUG_DB_CONNECTIONS
+#ifdef DEBUG_DB_CONNECTIONS
+#include <iostream>
+#endif
+
 static constexpr std::chrono::seconds kPurgeTimeout { 1h };
 
 static QMutex sMutex;
@@ -298,10 +305,10 @@ MDBManager::~MDBManager()
         LOG(VB_GENERAL, LOG_CRIT,
             "MDBManager exiting with connections still open");
     }
-#if 0 /* some post logStop() debugging... */
-    cout<<"m_connCount: "<<m_connCount<<endl;
-    cout<<"m_schedCon: "<<m_schedCon<<endl;
-    cout<<"m_channelCon: "<<m_channelCon<<endl;
+#ifdef DEBUG_DB_CONNECTIONS /* some post logStop() debugging... */
+    std::cout<<"m_connCount: "<<m_connCount<<std::endl;
+    std::cout<<"m_schedCon: "<<m_schedCon<<std::endl;
+    std::cout<<"m_channelCon: "<<m_channelCon<<std::endl;
 #endif
 }
 

@@ -6,6 +6,10 @@
 #include "mythcdrom-freebsd.h"
 #include "mythlogging.h"
 
+// Log each time that the CDROM door is unlocked.  This also needs
+// "--loglevel debug".
+//#define DEBUG_CDROM_LOCK
+
 
 #define ASSUME_WANT_AUDIO 1
 
@@ -81,7 +85,7 @@ MythMediaError MythCDROMFreeBSD::unlock()
 {
     if (isDeviceOpen() || openDevice())
     {
-#if 0
+#ifdef DEBUG_CDROM_LOCK
         LOG(VB_GENERAL, LOG_DEBUG, "Unlocking CDROM door");
 #endif
         ioctl(m_deviceHandle, CDIOCALLOW);

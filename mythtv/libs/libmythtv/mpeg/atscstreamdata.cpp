@@ -14,6 +14,10 @@
 
 #define LOC QString("ATSCStream[%1]: ").arg(m_cardId)
 
+// Log the number of EIT PIDs that are available, and how many of them will be
+// used.  This also needs "--loglevel debug".
+//#define DEBUG_EIT_PIDS
+
 /** \class ATSCStreamData
  *  \brief Encapsulates data about ATSC stream and emits events for most tables.
  */
@@ -510,7 +514,7 @@ bool ATSCStreamData::GetEITPIDChanges(const uint_vec_t &cur_pids,
     uint eit_count = (uint) std::round(m_atscEitPids.size() * m_eitRate);
     uint ett_count = (uint) std::round(m_atscEttPids.size() * m_eitRate);
 
-#if 0
+#ifdef DEBUG_EIT_PIDS
     LOG(VB_GENERAL, LOG_DEBUG, LOC + QString("eit size: %1, rate: %2, cnt: %3")
             .arg(m_atscEitPids.size()).arg(m_eitRate).arg(eit_count));
 #endif

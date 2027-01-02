@@ -11,6 +11,10 @@
 
 #define LOC QString("LiveTVChain(%1): ").arg(m_id)
 
+// Log each request to switch to the next or previous program in the chain.
+// This also needs "-v playback --loglevel debug".
+//#define DEBUG_LIVETV_SWITCH
+
 static inline void clear(LiveTVChainEntry &entry)
 {
     entry.chanid = 0;
@@ -603,8 +607,9 @@ void LiveTVChain::SwitchTo(int num)
  */
 void LiveTVChain::SwitchToNext(bool up)
 {
-#if 0
-    LOG(VB_PLAYBACK, LOG_DEBUG, LOC + "SwitchToNext("<<(up?"up":"down")<<")");
+#ifdef DEBUG_LIVETV_SWITCH
+    LOG(VB_PLAYBACK, LOG_DEBUG, LOC +
+        QString("SwitchToNext(%1)").arg(up ? "up" : "down"));
 #endif
     if (up && HasNext())
         SwitchTo(m_curPos + 1);

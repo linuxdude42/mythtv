@@ -17,6 +17,13 @@
 #include "wsdl.h"
 #include "xsd.h"
 
+// Log whether a service is called from the thread that it belongs to.  This
+// also needs "-v http --loglevel debug".
+//#define DEBUG_SERVICE_THREADS
+#ifdef DEBUG_SERVICE_THREADS
+#include <QThread>
+#endif
+
 static constexpr int MAX_PARAMS = 256;
 
 //////////////////////////////////////////////////////////////////////////////
@@ -102,7 +109,7 @@ QVariant MethodInfo::Invoke( Service *pService, const QStringMap &reqParams ) co
                                                              pParam, sValue );
         }
 
-#if 0
+#ifdef DEBUG_SERVICE_THREADS
         QThread *currentThread = QThread::currentThread();
         QThread *objectThread  = pService->thread();
 

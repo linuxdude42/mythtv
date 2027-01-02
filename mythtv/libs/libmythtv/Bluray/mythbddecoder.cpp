@@ -8,6 +8,10 @@
 
 #define LOC QString("BDDecoder: ")
 
+// Calculate the position to seek to from the current time of the disc.  The
+// result isn't used.
+//#define BD_FIND_POSITION_BY_TIME
+
 MythBDDecoder::MythBDDecoder(MythPlayer *Parent, const ProgramInfo &PGInfo, PlayerFlags Flags)
   : AvFormatDecoder(Parent, PGInfo, Flags)
 {
@@ -148,17 +152,17 @@ long long MythBDDecoder::BDFindPosition(long long DesiredFrame)
 
     if (ffrewSkip == 1 || ffrewSkip == 0)
     {
-#if 0
-        int diffTime = (int)ceil((desiredFrame - m_framesPlayed) / m_fps);
-        long long desiredTimePos = m_ringBuffer->BD()->GetCurrentTime() +
-                        diffTime;
-        if (diffTime <= 0)
+#ifdef BD_FIND_POSITION_BY_TIME
+        auto diffTime = std::chrono::seconds(
+            static_cast<int64_t>(ceil((DesiredFrame - m_framesPlayed) / m_fps)));
+        std::chrono::seconds desiredTimePos =
+            m_ringBuffer->BD()->GetCurrentTime() + diffTime;
+        if (diffTime <= 0s)
             desiredTimePos--;
         else
             desiredTimePos++;
 
-        if (desiredTimePos < 0)
-            desiredTimePos = 0;
+        desiredTimePos = std::max(desiredTimePos, 0s);
 #endif
         return static_cast<long long>(DesiredFrame * 90000.0 / m_fps);
     }

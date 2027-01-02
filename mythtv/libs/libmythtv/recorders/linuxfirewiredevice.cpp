@@ -812,11 +812,11 @@ std::vector<AVCInfo> LinuxFirewireDevice::GetSTBList(void)
 
 std::vector<AVCInfo> LinuxFirewireDevice::GetSTBListPrivate(void)
 {
-#if 0
+#ifdef DEBUG_FIREWIRE_STB_LIST
     LOG(VB_GENERAL, LOG_DEBUG, "GetSTBListPrivate -- begin");
 #endif
     QMutexLocker locker(&m_lock);
-#if 0
+#ifdef DEBUG_FIREWIRE_STB_LIST
     LOG(VB_GENERAL, LOG_DEBUG, "GetSTBListPrivate -- got lock");
 #endif
 
@@ -831,7 +831,7 @@ std::vector<AVCInfo> LinuxFirewireDevice::GetSTBListPrivate(void)
         }
     }
 
-#if 0
+#ifdef DEBUG_FIREWIRE_STB_LIST
     LOG(VB_GENERAL, LOG_DEBUG, "GetSTBListPrivate -- end");
 #endif
     return list;

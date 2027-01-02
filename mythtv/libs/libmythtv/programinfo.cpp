@@ -48,6 +48,17 @@ static constexpr int64_t kLastUpdateOffset { 61LL * 60 };
 #include "programtypeflags.h"
 #undef DEFINE_FLAGS_NAMES
 
+// Include the director when checking if two programs are equal.
+//#define COMPARE_DIRECTOR
+
+// Include the time of the last "in use" update when checking if two programs
+// are equal.
+//#define COMPARE_LAST_IN_USE_TIME
+
+// Log when GetPlaybackURL() checks the storage groups for a file.  This also
+// needs "-v file --loglevel debug".
+//#define DEBUG_PLAYBACK_URL
+
 const QString ProgramInfo::kFromRecordedQuery =
     "SELECT r.title,            r.subtitle,     r.description,     "// 0-2
     "       r.season,           r.episode,      r.category,        "// 3-5
@@ -1058,7 +1069,7 @@ bool ProgramInfo::operator==(const ProgramInfo& rhs) const
         (m_totalEpisodes != rhs.m_totalEpisodes) ||
         (m_syndicatedEpisode != rhs.m_syndicatedEpisode) ||
         (m_category != rhs.m_category)
-#if 0
+#ifdef COMPARE_DIRECTOR
         || (m_director != rhs.m_director)
 #endif
         )
@@ -1103,7 +1114,7 @@ bool ProgramInfo::operator==(const ProgramInfo& rhs) const
     if ((m_stars != rhs.m_stars) ||
         (m_originalAirDate != rhs.m_originalAirDate) ||
         (m_lastModified != rhs.m_lastModified)
-#if 0
+#ifdef COMPARE_LAST_IN_USE_TIME
         || (m_lastInUseTime != rhs.m_lastInUseTime)
 #endif
         )
@@ -2674,7 +2685,7 @@ QString ProgramInfo::GetPlaybackURL(
     {
         // Check to see if the file exists locally
         StorageGroup sgroup(m_storageGroup);
-#if 0
+#ifdef DEBUG_PLAYBACK_URL
         LOG(VB_FILE, LOG_DEBUG, LOC +
             QString("GetPlaybackURL: CHECKING SG : %1 : ").arg(tmpURL));
 #endif

@@ -42,6 +42,9 @@
 // MythFrontend
 #include "statusbox.h"
 
+// Handle the MENU action.  It doesn't do anything.
+//#define STATUSBOX_MENU_ACTION
+
 struct LogLine {
     QString m_line;
     QString m_detail;
@@ -212,7 +215,7 @@ bool StatusBox::keyPressEvent(QKeyEvent *event)
     QStringList actions;
     bool handled = GetMythMainWindow()->TranslateKeyPress("Status", event, actions);
 
-#if 0
+#ifdef STATUSBOX_MENU_ACTION
     for (int i = 0; i < actions.size() && !handled; ++i)
     {
         QString action = actions[i];

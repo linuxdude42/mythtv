@@ -52,6 +52,14 @@
 #define LOC QString("NetworkControl: ")
 #define LOC_ERR QString("NetworkControl Error: ")
 
+// Remove any unexpected characters from the commands received on the network
+// control port.
+//#define FILTER_CONTROL_INPUT_CHARS
+
+// Reject the "play music" commands unless MythMusic's playback screen is
+// active.
+//#define REQUIRE_PLAYMUSIC_LOCATION
+
 static constexpr qint64 FE_SHORT_TO {  2000 }; //  2 seconds
 static constexpr qint64 FE_LONG_TO  { 10000 }; // 10 seconds
 
@@ -425,7 +433,7 @@ void NetworkControlClient::readClient(void)
     while (socket->canReadLine())
     {
         QString lineIn = socket->readLine();
-#if 0
+#ifdef FILTER_CONTROL_INPUT_CHARS
         static const QRegularExpression badChars
             { "[^-a-zA-Z0-9\\s\\.:_#/$%&()*+,;<=>?\\[\\]\\|]" };
         lineIn.remove(badChars);
@@ -658,7 +666,7 @@ QString NetworkControl::processPlay(NetworkCommand *nc, int clientID)
     }
     else if (is_abbrev("music", nc->getArg(1)))
     {
-#if 0
+#ifdef REQUIRE_PLAYMUSIC_LOCATION
         if (GetMythUI()->GetCurrentLocation().toLower() != "playmusic")
         {
             return QString("ERROR: You are in %1 mode and this command is "

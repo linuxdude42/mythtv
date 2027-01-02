@@ -43,6 +43,10 @@
 
 #define LOC QString("RecExt: ")
 
+// Log the times that are compared when checking if an event is close to the
+// current time.  This also needs "--loglevel debug".
+//#define DEBUG_TIME_IS_CLOSE
+
 /// Does the specified time fall within -3/+1 hour from now?
 static constexpr int64_t kLookBackTime    { 3LL * 60 * 60 };
 static constexpr int64_t kLookForwardTime { 1LL * 60 * 60 };
@@ -143,7 +147,7 @@ bool RecExtDataPage::timeIsClose(const QDateTime& eventStart)
     QDateTime now    = getNow();
     QDateTime past   = now.addSecs(-kLookBackTime);
     QDateTime future = now.addSecs( kLookForwardTime);
-#if 0
+#ifdef DEBUG_TIME_IS_CLOSE
     LOG(VB_GENERAL, LOG_DEBUG, LOC + QString("past:       %1.").arg(past.toString(Qt::ISODate)));
     LOG(VB_GENERAL, LOG_DEBUG, LOC + QString("eventStart: %1.").arg(eventStart.toString(Qt::ISODate)));
     LOG(VB_GENERAL, LOG_DEBUG, LOC + QString("future:     %1.").arg(future.toString(Qt::ISODate)));

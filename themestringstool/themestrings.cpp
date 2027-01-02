@@ -14,6 +14,10 @@
 #include <iostream>
 #include <cstdlib>
 
+// Copy the existing translations of each string to a separate file for each
+// language.
+//#define WRITE_TRANSLATION_FILES
+
 QString getFirstText(QDomElement element);
 void parseElement(QDomElement &element);
 void parseDirectory(QString dir);
@@ -230,7 +234,7 @@ int main(int argc, char *argv[])
     fdataout << QString("// Do not edit\n\n");
     fdataout << QString("void strings_null() {\n");
 
-#if 0
+#ifdef WRITE_TRANSLATION_FILES
     int lineCount = 2;
 #endif
     strings.sort();
@@ -245,7 +249,7 @@ int main(int argc, char *argv[])
             fdataout << QString("    ThemeUI::tr(\"%1\");\n")
                                 .arg(string);
 
-#if 0
+#ifdef WRITE_TRANSLATION_FILES
         if (translatedStrings.contains(*strit))
         {
             QStringList prevSeenLanguages;
@@ -263,7 +267,7 @@ int main(int argc, char *argv[])
                     QFile *tmp = new QFile(outfile + '_' + language + ".ts");
                     if (!tmp->open(QIODevice::WriteOnly))
                     {
-                        cerr << "couldn't open language file\n";
+                        std::cerr << "couldn't open language file\n";
                         exit(-1);
                     }
 
@@ -275,9 +279,9 @@ int main(int argc, char *argv[])
 
                 dstream << "    <message>\n"
                         << "        <location filename=\"" << qPrintable(outfile) << "\" line=\"" << lineCount << "\"/>\n"
-                        << "        <source>" << Qt::escape(*strit).replace("\"", "&quot;") << "<source>\n"
-                        << "        <translation>" << Qt::escape(translation).replace("\"", "&quot;") << "<translation>\n"
-                        << "    <message>\n";
+                        << "        <source>" << (*strit).toHtmlEscaped() << "</source>\n"
+                        << "        <translation>" << translation.toHtmlEscaped() << "</translation>\n"
+                        << "    </message>\n";
             }
         }
         ++lineCount;
@@ -287,7 +291,7 @@ int main(int argc, char *argv[])
     fdataout << QString("}\n");
     fstringout.close();
 
-#if 0
+#ifdef WRITE_TRANSLATION_FILES
     QMap<QString, QFile *>::Iterator it;
     for (it = transFiles.begin(); it != transFiles.end(); ++it)
     {

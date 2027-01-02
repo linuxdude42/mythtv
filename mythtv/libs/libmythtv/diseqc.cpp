@@ -36,6 +36,10 @@ static constexpr uint8_t SEC_VOLTAGE_18  { 1 };
 static constexpr uint8_t SEC_VOLTAGE_OFF { 2 };
 #endif
 
+// Delete the old device tree before loading a new one.  This fixes a memory
+// leak, but causes a segfault.  See ticket #13465.
+//#define DISEQC_DELETE_ROOT
+
 // DiSEqC sleep intervals per eutelsat spec
 static constexpr std::chrono::milliseconds DISEQC_SHORT_WAIT     {  15ms };
 static constexpr std::chrono::milliseconds DISEQC_LONG_WAIT      { 100ms };
@@ -350,7 +354,7 @@ bool DiSEqCDevTree::Load(uint cardid)
 
     // TODO find root cause so that "delete m_root" can be enabled again, see ticket #13465
     // Not doing the "delete m_root" fixes a segfault but creates a memory leak
-#if 0
+#ifdef DISEQC_DELETE_ROOT
     delete m_root;
 #endif
     m_delete.clear();

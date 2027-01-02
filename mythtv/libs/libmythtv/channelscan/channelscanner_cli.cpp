@@ -37,6 +37,10 @@
 
 #define LOC      QString("ChScanCLI: ")
 
+// List the scan events that are deliberately ignored.  This does nothing if
+// enabled.
+//#define HANDLE_IGNORED_SCAN_EVENTS
+
 void ChannelScannerCLI::HandleEvent(const ScannerEvent *scanEvent)
 {
     if ((scanEvent->type() == ScannerEvent::kScanComplete) ||
@@ -92,7 +96,7 @@ void ChannelScannerCLI::HandleEvent(const ScannerEvent *scanEvent)
     {
         m_statusSnr = scanEvent->intValue() / 65535.0F;
 }
-#if 0 // THESE_ARE_CURRENTLY_IGNORED
+#ifdef HANDLE_IGNORED_SCAN_EVENTS
     else if (scanEvent->type() == ScannerEvent::kSetStatusTitleText)
     {
         ;

@@ -23,6 +23,19 @@
 #include "mpeg/streamlisteners.h"
 #include "recorders/v4lchannel.h"
 
+// Read the VBI data in a separate thread, as MpegRecorder does.  This isn't
+// finished.  This needs to be updated before it will compile.
+//#define V4L2ENC_VBI_THREAD
+
+// Keep a list of the gaps in the recording.  For this to work the data needs
+// to be sent back to the recorder, and there could be more than one of them.
+// This needs to be updated before it will compile.
+//#define V4L2ENC_RECORDING_GAPS
+
+// Close the device when encoding is stopped, so that streaming can be turned
+// off and on when changing channels.
+//#define V4L2ENC_CLOSE_ON_STOP
+
 const std::array<const std::string,15> V4L2encStreamHandler::kStreamTypes
 {
     "MPEG-2 PS", "MPEG-2 TS",     "MPEG-1 VCD",    "PES AV",
@@ -176,7 +189,7 @@ void V4L2encStreamHandler::run(void)
         }
     }
 
-#if 0
+#ifdef V4L2ENC_VBI_THREAD
     // VBI
     if (m_vbi_fd >= 0)
         m_vbi_thread = new VBIThread(this);
@@ -235,7 +248,7 @@ void V4L2encStreamHandler::run(void)
         }
         else
         {
-#if 0 // For this to work, the data needs to be propagated back up to
+#ifdef V4L2ENC_RECORDING_GAPS // For this to work, the data needs to be propagated back up to
       // the 'recorder', but there could be multiple rcorders...
 
             // If we have seen good data, but now have a gap, note it
@@ -460,7 +473,7 @@ bool V4L2encStreamHandler::Configure(void)
 
 void V4L2encStreamHandler::Close(void)
 {
-#if 0
+#ifdef V4L2ENC_VBI_THREAD
 // VBI
     if (m_vbi_thread != nullptr)
     {
@@ -642,7 +655,7 @@ bool V4L2encStreamHandler::StopEncoding(void)
     // allow last bits of data through..
     if (m_drb && m_drb->IsRunning())
         std::this_thread::sleep_for(20ms);
-#if 0
+#ifdef V4L2ENC_CLOSE_ON_STOP
     // close the fd so streamoff/streamon work in V4LChannel    Close();
     close(m_fd);
 #endif
@@ -662,7 +675,7 @@ void V4L2encStreamHandler::RestartEncoding(void)
     StartEncoding();
 }
 
-#if 0
+#ifdef V4L2ENC_PRIORITY_EVENT
 void V4L2encStreamHandler::PriorityEvent(int fd)
 {
     // TODO report on buffer overruns, etc.

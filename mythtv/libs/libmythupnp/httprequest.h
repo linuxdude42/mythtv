@@ -33,6 +33,10 @@
 #include "upnputil.h"
 #include "serializers/serializer.h"
 
+// Log each request that is ignored because it is for the URL of another
+// service.  This also needs "-v upnp --loglevel debug".
+//#define DEBUG_UPNP_REQUEST_URL
+
 static constexpr const char* SOAP_ENVELOPE_BEGIN
 { "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" " \
   "s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\">"      \

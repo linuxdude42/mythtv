@@ -15,6 +15,10 @@
 #include "mythscreentype.h"
 #include "mythimage.h"
 
+// A function to change if a button list is drawn from the bottom.  Nothing
+// calls it.
+//#define UNUSED_SET_DRAW_FROM_BOTTOM
+
 class MythUIButtonList;
 class MythUIScrollBar;
 class MythUIStateType;
@@ -211,7 +215,7 @@ class MUI_PUBLIC MythUIButtonList : public MythUIType
     enum LayoutType : std::uint8_t
                      { LayoutVertical, LayoutHorizontal, LayoutGrid, };
 
-#if 0
+#ifdef UNUSED_SET_DRAW_FROM_BOTTOM
     void SetDrawFromBottom(bool draw);
 #endif
 

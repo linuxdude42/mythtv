@@ -23,6 +23,10 @@
 #include "mpeg2config.h"
 #include <stddef.h>
 
+// Use the direct form of the IDCT butterfly, with four multiplies, instead of
+// the version that saves a multiply by using extra additions.
+//#define IDCT_FOUR_MULTIPLY_BUTTERFLY
+
 #define STATE_INTERNAL_NORETURN ((mpeg2_state_t)-1)
 
 /* macroblock modes */

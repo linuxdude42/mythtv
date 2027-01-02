@@ -13,6 +13,13 @@
 #include "premieretables.h"
 #include "eithelper.h"
 
+// Only look for EIT data on the services that say they have it.  Too many
+// networks set these flags wrong.
+//#define TRUST_SDT_EIT_FLAGS
+
+// Listen to the PIDs used for OpenTV EIT data.
+//#define OPENTV_EIT_PIDS
+
 static constexpr uint8_t MCA_EIT_TSID { 136 };
 
 #define LOC QString("DVBStream[%1]: ").arg(m_cardId)
@@ -422,7 +429,7 @@ void DVBStreamData::ProcessSDT(uint tsid, const ServiceDescriptionTable *sdt)
          * This allows the user to simply set useonairguide on a
          * channel manually.
          */
-#if 0
+#ifdef TRUST_SDT_EIT_FLAGS
         if (sdt->HasEITSchedule(i) || sdt->HasEITPresentFollowing(i))
 #endif
             m_dvbHasEit[sdt->ServiceID(i)] = true;
@@ -480,7 +487,7 @@ bool DVBStreamData::GetEITPIDChanges(const uint_vec_t &cur_pids,
             add_pids.push_back(PID::DVB_BVLONG_EIT_PID);
         }
 
-#if 0
+#ifdef OPENTV_EIT_PIDS
         // OpenTV EIT pids
         if (m_dvbEitDishnetLong)
         {
@@ -586,7 +593,7 @@ bool DVBStreamData::GetEITPIDChanges(const uint_vec_t &cur_pids,
             del_pids.push_back(PID::DVB_BVLONG_EIT_PID);
         }
 
-#if 0
+#ifdef OPENTV_EIT_PIDS
         // OpenTV EIT pids
         if (m_dvbEitDishnetLong)
         {

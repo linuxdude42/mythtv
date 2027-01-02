@@ -19,6 +19,11 @@ extern "C" {
 
 #define LOC QString("ColourSpace: ")
 
+// Use the primary colours from the display's EDID.  This doesn't work as
+// intended, most notably on the internal display of a Mac.  Presumably the
+// driver expects sRGB/Rec709 and does the final conversion itself.
+//#define USE_EDID_DISPLAY_PRIMARIES
+
 /*! \class MythVideoColourSpace
  *  \brief MythVideoColourSpace contains a QMatrix4x4 that can convert
  *  YCbCr data to RGB.
@@ -66,13 +71,13 @@ MythVideoColourSpace::MythVideoColourSpace()
     SetHue(m_dbSettings[kPictureAttribute_Hue]);
     SetFullRange(m_dbSettings[kPictureAttribute_Range] != 0);
 
-#if 0
+#ifdef USE_EDID_DISPLAY_PRIMARIES
     // This isn't working as intended (most notable on OSX internal display).
     // Presumably the driver is expecting sRGB/Rec709 and handles any final
     // conversion to the display's colourspace.
     if (HasMythMainWindow())
     {
-        MythDisplay* display = MythDisplay::AcquireRelease();
+        MythDisplay* display = GetMythMainWindow()->GetDisplay();
         MythEDID& edid = display->GetEDID();
         // We assume sRGB/Rec709 by default
         bool custom   = edid.Valid() && !edid.IsSRGB();
@@ -88,12 +93,9 @@ MythVideoColourSpace::MythVideoColourSpace()
             else
             {
                 m_customDisplayGamma = edid.Gamma();
-                m_customDisplayPrimaries = new ColourPrimaries;
-                MythEDID::Primaries displayprimaries = edid.ColourPrimaries();
-                memcpy(m_customDisplayPrimaries, &displayprimaries, sizeof(ColourPrimaries));
+                m_customDisplayPrimaries = new MythColourSpace(edid.ColourPrimaries());
             }
         }
-        MythDisplay::AcquireRelease(false);
     }
 #endif
 

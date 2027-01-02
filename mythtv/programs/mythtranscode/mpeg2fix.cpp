@@ -47,6 +47,25 @@ extern "C" {
 #include <netinet/in.h>
 #endif
 
+// Write a frame to a hdrN.yuv file each time that a sequence header is added.
+// This also needs "-v process".
+//#define DEBUG_DUMP_SEQUENCE_HEADER
+
+// Include the number of bytes in the packet that the decoder didn't use in
+// the log message for each frame.  This also needs "-v decode".
+//#define DEBUG_UNUSED_PACKET_BYTES
+
+// Calculate the inverse zigzag table, instead of using the copy that is in
+// the code.
+//#define GENERATE_INVERSE_ZIGZAG
+
+// Set the PTS of each B frame to be the same as its DTS.
+//#define SET_B_FRAME_PTS
+
+// Write each audio packet directly, instead of adding it to the multiplexer.
+// This needs to be updated before it will compile.
+//#define OLD_AUDIO_WRITE
+
 #ifndef O_LARGEFILE
 #define O_LARGEFILE 0
 #endif
@@ -892,12 +911,12 @@ void MPEG2fixup::AddSequence(MPEG2frame *frame1, MPEG2frame *frame2)
     memmove(frame1->m_pkt->data + head_size, frame1->m_pkt->data, oldPktSize);
     memcpy(frame1->m_pkt->data, frame2->m_pkt->data, head_size);
     ProcessVideo(frame1, m_headerDecoder);
-#if 0
+#ifdef DEBUG_DUMP_SEQUENCE_HEADER
     if (VERBOSE_LEVEL_CHECK(VB_PROCESS, LOG_ANY))
     {
         static int count = 0;
         QString filename = QString("hdr%1.yuv").arg(count++);
-        WriteFrame(filename, &frame1->m_pkt);
+        WriteFrame(filename, frame1);
     }
 #endif
 }
@@ -985,7 +1004,7 @@ int MPEG2fixup::ProcessVideo(MPEG2frame *vf, mpeg2dec_t *dec)
     if (VERBOSE_LEVEL_CHECK(VB_DECODE, LOG_INFO))
     {
         QString msg = QString("");
-#if 0
+#ifdef DEBUG_UNUSED_PACKET_BYTES
         msg += QString("unused:%1 ") .arg(vf->m_pkt->size - mpeg2_getpos(dec));
 #endif
 
@@ -1187,7 +1206,7 @@ bool MPEG2fixup::BuildFrame(AVPacket *pkt, const QString& fname)
 
     m_picture->opaque = info->display_fbuf->id;
 
-#if 0 //RUN_ONCE
+#ifdef GENERATE_INVERSE_ZIGZAG
     static constexpr std::array<uint8_t, 64> k_zigzag_scan = {
         0,   1,  8, 16,  9,  2,  3, 10,
         17, 24, 32, 25, 18, 11,  4,  5,
@@ -1199,12 +1218,13 @@ bool MPEG2fixup::BuildFrame(AVPacket *pkt, const QString& fname)
         53, 60, 61, 54, 47, 55, 62, 63
     };
 
-    static std::array<uint16_t, 64> k_invZigzagDirect16 = {};
-    for (int i = 0; i < 64; i++)
-    {
-        k_invZigzagDirect16[k_zigzag_scan[i]] = i;
-    }
-#endif
+    static constexpr std::array<uint16_t, 64> k_invZigzagDirect16 = [] {
+        std::array<uint16_t, 64> result {};
+        for (int i = 0; i < 64; i++)
+            result[k_zigzag_scan[i]] = i;
+        return result;
+    }();
+#else
     static constexpr std::array<uint16_t, 64> k_invZigzagDirect16 = {
           0,  1,  5,  6, 14, 15, 27, 28,
           2,  4,  7, 13, 16, 26, 29, 42,
@@ -1215,6 +1235,7 @@ bool MPEG2fixup::BuildFrame(AVPacket *pkt, const QString& fname)
          21, 34, 37, 47, 50, 56, 59, 61,
          35, 36, 48, 49, 57, 58, 62, 63,
     };
+#endif
 
     //copy_quant_matrix(m_imgDecoder, intra_matrix);
     for (int i = 0; i < 64; i++)
@@ -2555,7 +2576,7 @@ int MPEG2fixup::Start()
                         if (curFrame == nullptr)
                             continue;
                         curFrame->m_pkt->dts = (expectedDTS / 300);
-#if 0
+#ifdef SET_B_FRAME_PTS
                         if (GetFrameTypeT(curFrame) == 'B')
                             curFrame->m_pkt->pts = (expectedDTS / 300);
 #endif
@@ -2747,7 +2768,7 @@ int MPEG2fixup::Start()
 
                 dec2x33(&af->constFirst()->m_pkt->pts, deltaPTS2);
 
-#if 0
+#ifdef OLD_AUDIO_WRITE
                 expectedPTS[it.key()] = udiff2x33(nextPTS, initPTS);
                 write_audio(lApkt_tail->m_pkt, initPTS);
 #endif

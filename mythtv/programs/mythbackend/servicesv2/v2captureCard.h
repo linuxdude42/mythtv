@@ -16,6 +16,9 @@
 #include "libmythbase/http/mythhttpservice.h"
 #include "libmythtv/cardutil.h"
 
+// A function to copy an input group.  Nothing calls it.
+//#define UNUSED_INPUT_GROUP_COPY
+
 /////////////////////////////////////////////////////////////////////////////
 
 class V2CaptureCard : public QObject
@@ -222,7 +225,7 @@ class V2InputGroup : public QObject
         {
         }
 
-#if 0
+#ifdef UNUSED_INPUT_GROUP_COPY
         void Copy( const V2InputGroup *src )
         {
             m_CardInputId          = src->m_CardInputId;

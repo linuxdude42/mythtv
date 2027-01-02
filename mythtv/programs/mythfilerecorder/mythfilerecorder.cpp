@@ -27,6 +27,10 @@
 #include "mythfilerecorder.h"
 #include "mythfilerecorder_commandlineparser.h"
 
+// Accept the XON, XOFF and TuneChannel commands.  The code for each of these
+// is empty.
+//#define UNIMPLEMENTED_RECORDER_COMMANDS
+
 static constexpr int API_VERSION { 1 };
 static constexpr const char* VERSION { "1.0.0" };
 #define LOC QString("File(%1): ").arg(m_fileName)
@@ -255,7 +259,7 @@ bool Commands::process_command(QString & cmd)
             }
         }
     }
-#if 0
+#ifdef UNIMPLEMENTED_RECORDER_COMMANDS
     else if (cmd.startsWith("XON"))
     {
         // Used when FlowControl is XON/XOFF

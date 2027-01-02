@@ -35,6 +35,13 @@
 
 #define DEBUG true
 
+// Log each attempt to read more data than there is in a ring buffer.
+//#define DEBUG_RINGBUFFER_UNDERFLOW
+
+// Log each change in the amount of space in a dummy buffer.  This also adds a
+// function to print its contents, but nothing calls it.
+//#define DEBUG_DUMMY_BUFFER
+
 int ring_init (ringbuffer *rbuf, int size)
 {
 	if (size > 0){
@@ -128,7 +135,7 @@ int ring_peek(ringbuffer *rbuf, uint8_t *data, unsigned int count, uint32_t off)
 	unsigned int avail = ring_avail(rbuf);
 	
 	if ( avail < count ){
-#if 0
+#ifdef DEBUG_RINGBUFFER_UNDERFLOW
 		if (DEBUG)
 			LOG(VB_GENERAL, LOG_ERR,
 			    QString("ringbuffer peek underflow %1<%2 %3 %4")
@@ -167,7 +174,7 @@ int ring_poke(ringbuffer *rbuf, uint8_t *data, unsigned int count, uint32_t off)
 	unsigned int avail = ring_avail(rbuf);
 	
 	if ( avail < count ){
-#if 0
+#ifdef DEBUG_RINGBUFFER_UNDERFLOW
 		if (DEBUG)
 			LOG(VB_GENERAL, LOG_ERR,
 			    QString("ringbuffer peek underflow %1<%2 %3 %4")
@@ -205,7 +212,7 @@ int ring_read(ringbuffer *rbuf, uint8_t *data, int count)
 	int avail = ring_avail(rbuf);
 	
 	if ( avail < count ){
-#if 0
+#ifdef DEBUG_RINGBUFFER_UNDERFLOW
 		if (DEBUG)
 			LOG(VB_GENERAL, LOG_ERR,
 			    QString("ringbuffer underflow %1<%2 %3 \n")
@@ -238,7 +245,7 @@ int ring_skip(ringbuffer *rbuf, int count)
 	int avail = ring_avail(rbuf);
 
 	if ( avail < count ){
-#if 0
+#ifdef DEBUG_RINGBUFFER_UNDERFLOW
 		LOG(VB_GENERAL, LOG_ERR,
 		    QString("ringbuffer skip underflow %1<%2 %3 %4\n")
 		    .arg(avail).arg(count).arg(pos).arg(rbuf->write_pos));
@@ -307,7 +314,7 @@ int ring_read_file(ringbuffer *rbuf, int fd, int count)
 	int avail = ring_avail(rbuf);
 
 	if ( avail < count ){
-#if 0
+#ifdef DEBUG_RINGBUFFER_UNDERFLOW
 		if (DEBUG)
 			LOG(VB_GENERAL, LOG_ERR,
 			    QString("ringbuffer underflow %1<%2 %3 %4")
@@ -377,7 +384,7 @@ void ring_show(ringbuffer *rbuf, unsigned int count, uint32_t off)
 	unsigned int avail = ring_avail(rbuf);
 	
 	if ( avail < count ){
-#if 0
+#ifdef DEBUG_RINGBUFFER_UNDERFLOW
 		if (DEBUG)
 			LOG(VB_GENERAL, LOG_ERR,
 			    QString("ringbuffer peek underflow %1<%2 %3 %4\n")
@@ -424,7 +431,7 @@ void dummy_clear(dummy_buffer *dbuf)
 int dummy_add(dummy_buffer *dbuf, uint64_t time, uint32_t size)
 {
 	if (dummy_space(dbuf) < size) return -1;
-#if 0
+#ifdef DEBUG_DUMMY_BUFFER
 	LOG(VB_GENERAL, LOG_INFO, QString("add %1 ").arg(dummy_space(dbuf)));
 #endif
 	dbuf->fill += size;
@@ -432,7 +439,7 @@ int dummy_add(dummy_buffer *dbuf, uint64_t time, uint32_t size)
 		return -2;
 	if (ring_write(&dbuf->data_index, (uint8_t *)&size, sizeof(uint32_t)) < 0) 
 		return -3;
-#if 0
+#ifdef DEBUG_DUMMY_BUFFER
 	LOG(VB_GENERAL, LOG_INFO,
             QString(" - %1 = %2").arg(size).arg(dummy_space(dbuf)));
 #endif
@@ -463,11 +470,11 @@ int dummy_delete(dummy_buffer *dbuf, uint64_t time)
 			ex = 1;
 		}
 	}
-#if 0
+#ifdef DEBUG_DUMMY_BUFFER
 	LOG(VB_GENERAL, LOG_INFO, QString("delete %1 ").arg(dummy_space(dbuf)));
 #endif
 	dbuf->fill -= dsize;
-#if 0
+#ifdef DEBUG_DUMMY_BUFFER
 	LOG(VB_GENERAL, LOG_INFO,
             QString(" + %1 = %2").arg(dsize).arg(dummy_space(dbuf)));
 #endif
@@ -475,7 +482,7 @@ int dummy_delete(dummy_buffer *dbuf, uint64_t time)
 	return dsize;
 }
 
-#if 0
+#ifdef DEBUG_DUMMY_BUFFER
 static void dummy_print(dummy_buffer *dbuf)
 {
    uint64_t rtime = 0;

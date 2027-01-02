@@ -23,6 +23,10 @@
 
 #define LOC QString("playCtx: ")
 
+// Log the file and line number each time that one of the player context locks
+// is locked or unlocked.  This also needs "--loglevel debug".
+//#define DEBUG_PLAYER_CONTEXT_LOCKS
+
 PlayerContext::PlayerContext(QString inUseID) :
     m_recUsage(std::move(inUseID))
 {
@@ -238,7 +242,7 @@ QString PlayerContext::GetPreviousChannel(void) const
 void PlayerContext::LockPlayingInfo([[maybe_unused]] const char *file,
                                     [[maybe_unused]] int line) const
 {
-#if 0
+#ifdef DEBUG_PLAYER_CONTEXT_LOCKS
     LOG(VB_GENERAL, LOG_DEBUG, QString("LockPlayingInfo(%1,%2)")
             .arg(file).arg(line));
 #endif
@@ -248,7 +252,7 @@ void PlayerContext::LockPlayingInfo([[maybe_unused]] const char *file,
 void PlayerContext::UnlockPlayingInfo([[maybe_unused]] const char *file,
                                       [[maybe_unused]] int line) const
 {
-#if 0
+#ifdef DEBUG_PLAYER_CONTEXT_LOCKS
     LOG(VB_GENERAL, LOG_DEBUG, QString("UnlockPlayingInfo(%1,%2)")
             .arg(file).arg(line));
 #endif
@@ -263,7 +267,7 @@ void PlayerContext::UnlockPlayingInfo([[maybe_unused]] const char *file,
 void PlayerContext::LockDeletePlayer([[maybe_unused]] const char *file,
                                      [[maybe_unused]] int line) const
 {
-#if 0
+#ifdef DEBUG_PLAYER_CONTEXT_LOCKS
     LOG(VB_GENERAL, LOG_DEBUG, QString("LockDeletePlayer(%1,%2)")
             .arg(file).arg(line));
 #endif
@@ -276,7 +280,7 @@ void PlayerContext::LockDeletePlayer([[maybe_unused]] const char *file,
 void PlayerContext::UnlockDeletePlayer([[maybe_unused]] const char *file,
                                        [[maybe_unused]] int line) const
 {
-#if 0
+#ifdef DEBUG_PLAYER_CONTEXT_LOCKS
     LOG(VB_GENERAL, LOG_DEBUG, QString("UnlockDeletePlayer(%1,%2)")
             .arg(file).arg(line));
 #endif

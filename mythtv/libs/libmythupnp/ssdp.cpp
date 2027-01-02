@@ -37,6 +37,10 @@
 #include "upnptasknotify.h"
 #include "upnptasksearch.h"
 
+// Answer a search request immediately, as well as after the random delay.
+// The immediate answer doesn't comply with the UPnP specification.
+//#define SSDP_IMMEDIATE_RESPONSE
+
 /////////////////////////////////////////////////////////////////////////////
 /////////////////////////////////////////////////////////////////////////////
 //
@@ -277,7 +281,7 @@ static bool ProcessSearchRequest(const QMap<QString, QString> &sHeaders,
             peerAddress, peerPort, sST, 
             UPnp::g_UPnpDeviceDesc.m_rootDevice.GetUDN());
 
-#if 0
+#ifdef SSDP_IMMEDIATE_RESPONSE
         // Excute task now for fastest response, queue for time-delayed response
         // -=>TODO: To be trully uPnp compliant, this Execute should be removed.
         pTask->Execute( nullptr );

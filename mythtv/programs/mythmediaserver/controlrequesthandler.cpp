@@ -10,6 +10,10 @@
 // MythMediaServer
 #include "controlrequesthandler.h"
 
+// Handle the GO_TO_SLEEP and SHUTDOWN_NOW commands.  This needs to be updated
+// before it will compile.
+//#define HANDLE_SLEEP_SHUTDOWN_COMMANDS
+
 bool ControlRequestHandler::AnnounceSocket(void)
 {
     if (!m_socket)
@@ -39,7 +43,7 @@ bool ControlRequestHandler::HandleQuery(SocketHandler */*socket*/,
                                         QStringList &/*slist*/)
 {
     bool handled = false;
-#if 0
+#ifdef HANDLE_SLEEP_SHUTDOWN_COMMANDS
     QString command = commands[0];
 
     if (command == "GO_TO_SLEEP")

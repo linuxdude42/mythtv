@@ -6,6 +6,14 @@
 
 #include "mythplayer.h"
 
+// Display teletext packets found in the cc608 captions.  Support for these
+// was removed, so they are now skipped.
+//#define CC608_TELETEXT
+
+// Log when the captions are erased, when there are too many of them, and how
+// they are scrolled.  This also needs "-v vbi --loglevel debug".
+//#define DEBUG_CC608_READER
+
 CC608Reader::CC608Reader(MythPlayer *parent)
   : m_parent(parent),
     m_maxTextSize(8 * (sizeof(teletextsubtitle) + 40))
@@ -112,17 +120,17 @@ CC608Buffer *CC608Reader::GetOutputText(bool &changed, int &streamIdx)
                     memcpy(&st, inpos, sizeof(st));
                     inpos += sizeof(st);
 
-#if 0
+#ifdef CC608_TELETEXT
                     // With the removal of support for cc608 teletext,
                     // we still want to skip over any teletext packets
                     // that might inadvertently be present.
-                    CC608Text *cc = new CC608Text(
+                    auto *cc = new CC608Text(
                         QString((const char*) inpos), st.row, st.col);
 
-                    m_state[streamIdx].m_output.lock.lock();
-                    m_state[streamIdx].m_output.buffers.push_back(cc);
-                    m_state[streamIdx].m_output.lock.unlock();
-#endif // 0
+                    m_state[streamIdx].m_output.m_lock.lock();
+                    m_state[streamIdx].m_output.m_buffers.push_back(cc);
+                    m_state[streamIdx].m_output.m_lock.unlock();
+#endif // CC608_TELETEXT
 
                     inpos += st.len;
                 }
@@ -174,7 +182,7 @@ int CC608Reader::Update(unsigned char *inpos)
 
     if (subtitle.clr)
     {
-#if 0
+#ifdef DEBUG_CC608_READER
         LOG(VB_VBI, LOG_DEBUG, "erase displayed memory");
 #endif
         ClearBuffers(false, true, streamIdx);
@@ -254,7 +262,7 @@ int CC608Reader::Update(unsigned char *inpos)
                     m_state[streamIdx].m_outputCol,
                     m_state[streamIdx].m_outputRow);
                 ccbuf->push_back(tmpcc);
-#if 0
+#ifdef DEBUG_CC608_READER
                 if (ccbuf->size() > 4)
                     LOG(VB_VBI, LOG_DEBUG, QString("CC overflow: %1 %2 %3")
                         .arg(m_state[streamIdx].m_outputCol)
@@ -358,7 +366,7 @@ void CC608Reader::Update608Text(
 // scroll_yoff:  yoff < scroll window <= ymax
 // scroll_ymax:
 {
-#if 0
+#ifdef DEBUG_CC608_READER
     LOG(VB_VBI, LOG_DEBUG, QString("%1:%2 ").arg(__FUNCTION__).arg(__LINE__) +
         QString("replace:%1 ").arg(replace) +
         QString("scroll:%1 ").arg(scroll) +

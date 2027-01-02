@@ -12,6 +12,10 @@
 
 #define LOC      QString("DVDPlayer: ")
 
+// Log the number of valid and free video frames on each pass through the
+// video loop.  This also needs "-v playback --loglevel debug".
+//#define DEBUG_DVD_FRAME_COUNTS
+
 MythDVDPlayer::MythDVDPlayer(MythMainWindow* MainWindow, TV* Tv, PlayerContext* Context, PlayerFlags Flags)
   : MythPlayerUI(MainWindow, Tv, Context, Flags)
 {
@@ -137,10 +141,10 @@ bool MythDVDPlayer::VideoLoop(void)
     if (m_videoOutput)
         nbframes = m_videoOutput->ValidVideoFrames();
 
-#if 0
+#ifdef DEBUG_DVD_FRAME_COUNTS
     LOG(VB_PLAYBACK, LOG_DEBUG,
         LOC + QString("Validframes %1, FreeFrames %2, VideoPaused %3")
-           .arg(nbframes).arg(videoOutput->FreeVideoFrames()).arg(videoPaused));
+           .arg(nbframes).arg(m_videoOutput->FreeVideoFrames()).arg(m_videoPaused));
 #endif
 
     // completely drain the video buffers for certain situations

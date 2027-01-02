@@ -25,6 +25,13 @@
 #include "libmythbase/mythlogging.h"
 #include "libmythbase/mythversion.h"  // for MYTH_BINARY_VERSION
 
+// Set the encoding of the device description to UTF-8.  This is already the
+// default.
+//#define SET_STREAM_ENCODING
+
+// Check if the client is an Intel DLNA device.  Nothing uses the result.
+//#define UNUSED_DSM_USER_AGENT
+
 int DeviceLocation::g_nAllocated   = 0;       // Debugging only
 
 /////////////////////////////////////////////////////////////////////////////
@@ -333,8 +340,8 @@ void UPnpDeviceDesc::GetValidXML(
     const QString &/*sBaseAddress*/, int /*nPort*/,
     QTextStream &os, const QString &sUserAgent )
 {
-#if 0
-    os.setEncoding( QTextStream::UnicodeUTF8 );
+#ifdef SET_STREAM_ENCODING
+    os.setEncoding( QStringConverter::Utf8 );
 #endif
     os << "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
           "<root xmlns=\"urn:schemas-upnp-org:device-1-0\" "
@@ -460,8 +467,9 @@ void UPnpDeviceDesc::OutputDevice( QTextStream &os,
         //          Need to find out real fix and remove this code.
         // ------------------------------------------------------------------
 
-#if 0
-        bool bDSM = sUserAgent.startsWith("INTEL_NMPR/2.1 DLNADOC/1.00", false);
+#ifdef UNUSED_DSM_USER_AGENT
+        [[maybe_unused]] bool bDSM =
+            sUserAgent.startsWith("INTEL_NMPR/2.1 DLNADOC/1.00", Qt::CaseInsensitive);
 #endif
 
         os << "<serviceList>\n";

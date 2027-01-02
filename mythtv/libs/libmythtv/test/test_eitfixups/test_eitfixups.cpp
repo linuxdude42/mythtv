@@ -28,6 +28,14 @@
 #include "libmythtv/mpeg/dishdescriptors.h"
 #include "libmythtv/programinfo.h"
 
+// Test the value of kFixUnitymedia as a string, and after conversion to a
+// FixupValue.
+//#define TEST_UNITYMEDIA_FIXUP
+
+// Test if shifting into the sign bit gives the same result for signed and
+// unsigned values.
+//#define TEST_SIGNED_SHIFT
+
 
 // Make this non-zero to enable dumping event details to stdout
 #define DUMP_EVENTS 0 // NOLINT(cppcoreguidelines-macro-usage)
@@ -906,11 +914,11 @@ void TestEITFixups::test64BitEnum(void)
     QVERIFY(EITFixUp::kFixUnitymedia != EITFixUp::kFixNone);
     QVERIFY(EITFixUp::kFixATV != EITFixUp::kFixNone);
     QVERIFY(EITFixUp::kFixDisneyChannel != EITFixUp::kFixNone);
-#if 0
+#ifdef TEST_UNITYMEDIA_FIXUP
     QCOMPARE(QString::number(EITFixUp::kFixUnitymedia), QString::number(EITFixUp::kFixNone));
 #endif
 
-#if 0
+#ifdef TEST_UNITYMEDIA_FIXUP
     // needs some casting around
     FixupValue theFixup = EITFixUp::kFixUnitymedia;
     QCOMPARE(EITFixUp::kFixUnitymedia, theFixup);
@@ -928,7 +936,7 @@ void TestEITFixups::test64BitEnum(void)
     QVERIFY(EITFixUp::kFixATV & fix);
 
     // did kFixGreekCategories = 1<<31 cause issues?
-#if 0
+#ifdef TEST_SIGNED_SHIFT
     QCOMPARE(QString::number(1<<31, 16), QString::number(1U<<31, 16));
 #endif
     // two different flags, fixed version

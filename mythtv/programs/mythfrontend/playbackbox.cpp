@@ -54,6 +54,13 @@
 #define LOC_WARN QString("PlaybackBox Warning: ")
 #define LOC_ERR  QString("PlaybackBox Error: ")
 
+// Log whether the previously selected recording could be selected again.
+// This also needs "--loglevel debug".
+//#define DEBUG_RESTORE_POSITION
+
+// Include the "in use" and "transcoded" icons in the help popup.
+//#define HELP_INUSE_TRANSCODED_ICONS
+
 static const QString sLocation = "Playback Box";
 
 static int comp_programid(const ProgramInfo *a, const ProgramInfo *b)
@@ -1762,7 +1769,7 @@ static void restore_position(
 
     if (sel >= 0)
     {
-#if 0
+#ifdef DEBUG_RESTORE_POSITION
         LOG(VB_GENERAL, LOG_DEBUG, QString("Reselect success (%1,%2)")
                 .arg(sel).arg(top));
 #endif
@@ -1770,7 +1777,7 @@ static void restore_position(
     }
     else
     {
-#if 0
+#ifdef DEBUG_RESTORE_POSITION
         LOG(VB_GENERAL, LOG_DEBUG, QString("Reselect failure (%1,%2)")
                 .arg(sel).arg(top));
 #endif
@@ -5601,7 +5608,7 @@ bool HelpPopup::Create()
     addItem("autoexpire",  tr("The program is able to auto-expire"));
     addItem("processing",  tr("Commercials are being flagged"));
     addItem("bookmark",    tr("A bookmark is set"));
-#if 0
+#ifdef HELP_INUSE_TRANSCODED_ICONS
     addItem("inuse",       tr("Recording is in use"));
     addItem("transcoded",  tr("Recording has been transcoded"));
 #endif

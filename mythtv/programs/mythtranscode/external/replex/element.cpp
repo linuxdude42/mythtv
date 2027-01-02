@@ -35,6 +35,12 @@
 
 #include "libmythbase/mythlogging.h"
 
+// Log if 2:3 pulldown is detected, and the frames affected by it.
+//#define DEBUG_PULLDOWN
+
+// Log the time code written to each GOP header.
+//#define DEBUG_PTS2TIME
+
 std::array<unsigned int,4> slotsPerLayer {12, 144, 0, 0};
 std::array<std::array<unsigned int,16>,3> bitrates {{
  {0,32,64,96,128,160,192,224,256,288,320,352,384,416,448,0},
@@ -85,7 +91,7 @@ uint64_t next_ptsdts_video(uint64_t *pts, sequence_t *s, uint64_t fcount, uint64
 		newpts = ((fnum * SEC_PER) + *pts);
 	} else {
 		uint64_t extra_time = 0;
-#if 0
+#ifdef DEBUG_PULLDOWN
 		LOG(VB_GENERAL, LOG_INFO, QString("pulldown %1 %2")
 		    .arg(fcount-1).arg(fnum-1));
 #endif
@@ -175,7 +181,7 @@ void pts2time(uint64_t pts, uint8_t *buf, int len)
 			buf[c+6] |= (s & 0x07) << 5;
 
 /* 1hhhhhmm|mmmm1sss|sss */
-#if 0
+#ifdef DEBUG_PTS2TIME
 			c+=4;
 			LOG(VB_GENERAL, LOG_INFO, "fixed time");
 			LOG(VB_GENERAL, LOG_INFO, QString("%1:%2:%3")
@@ -704,9 +710,9 @@ int get_video_ext_info(ringbuffer *rbuf, sequence_t *s, int off, int le)
 				    "Picture Coding Extension: "
 				    "2:3 pulldown detected");
 				break;
-#if 0
+#ifdef DEBUG_PULLDOWN
 			default:
-				LOG(VB_GENERAL, INFO_DEBUG,
+				LOG(VB_GENERAL, LOG_DEBUG,
 				    " no pulldown detected");
 #endif
 			}

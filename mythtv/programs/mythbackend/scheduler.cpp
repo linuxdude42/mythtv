@@ -60,6 +60,10 @@
 #define LOC_WARN QString("Scheduler, Warning: ")
 #define LOC_ERR QString("Scheduler, Error: ")
 
+// Log when an input is reported as busy because it isn't in the list of
+// encoders.  This also needs "-v schedule".
+//#define DEBUG_IS_BUSY_RECORDING
+
 static constexpr int64_t kProgramInUseInterval {61LL * 60};
 
 bool debugConflicts = false;
@@ -1953,7 +1957,7 @@ bool Scheduler::IsBusyRecording(const RecordingInfo *rcinfo)
     {
         if (!m_tvList->contains(id))
         {
-#if 0
+#ifdef DEBUG_IS_BUSY_RECORDING
             LOG(VB_SCHEDULE, LOG_ERR, LOC +
                 QString("IsBusyRecording() -> true, rctv(NULL) for input %2")
                     .arg(id));

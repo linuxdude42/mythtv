@@ -27,6 +27,10 @@
 
 #define LOC      QString("HDHRSH[%1](%2): ").arg(m_inputId).arg(m_device)
 
+// Log each value that is set on the tuner.  This also needs
+// "-v chanscan --loglevel debug".
+//#define DEBUG_HDHR_TUNER_SET
+
 QMap<int,HDHRStreamHandler*>     HDHRStreamHandler::s_handlers;
 QMap<int,uint>                   HDHRStreamHandler::s_handlersRefCnt;
 QMutex                           HDHRStreamHandler::s_handlersLock;
@@ -466,7 +470,7 @@ QString HDHRStreamHandler::TunerSet(const QString &name, const QString &val)
     char *value = nullptr;
     char *error = nullptr;
 
-#if 0
+#ifdef DEBUG_HDHR_TUNER_SET
     LOG(VB_CHANSCAN, LOG_DEBUG, LOC + valname + " " + val);
 #endif
 

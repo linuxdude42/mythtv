@@ -18,6 +18,10 @@
 // MythWeather headers
 #include "weatherUtils.h"
 
+// Update the source settings when the list of sources gets the focus, and not
+// only when a different source is selected.
+//#define UPDATE_SOURCE_ON_FOCUS
+
 class SourceManager;
 
 struct SourceListInfo
@@ -111,8 +115,8 @@ class SourceSetup : public MythScreenType
 
   protected slots:
     void sourceListItemSelected(MythUIButtonListItem *item);
-#if 0
-    void sourceListItemSelected() { sourceListItemSelected(nullptr) };
+#ifdef UPDATE_SOURCE_ON_FOCUS
+    void sourceListItemSelected() { sourceListItemSelected(nullptr); }
 #endif
     void updateSpinboxUpdate(void);
     void retrieveSpinboxUpdate(void);

@@ -15,6 +15,10 @@
 #include "streamhandler.h"
 #include "v4l2util.h"
 
+// Handle priority events from the device reader.  The function doesn't do
+// anything yet.
+//#define V4L2ENC_PRIORITY_EVENT
+
 class DTVSignalMonitor;
 class V4L2encChannel;
 
@@ -34,7 +38,7 @@ class V4L2encStreamHandler : public StreamHandler
     V4L2encStreamHandler(const QString & device, int audio_input, int inputid);
     ~V4L2encStreamHandler(void) override;
 
-#if 0
+#ifdef V4L2ENC_PRIORITY_EVENT
     void PriorityEvent(int fd) override; // DeviceReaderCB
 #endif
 

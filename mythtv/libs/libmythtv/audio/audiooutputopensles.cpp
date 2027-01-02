@@ -13,6 +13,14 @@
 
 #define LOC QString("AOSLES: ")
 
+// A function to ask Android for its preferred number of frames per buffer.
+// It is unfinished, and nothing calls it.
+//#define OPENSLES_NATIVE_BUFFER_SIZE
+
+// Handle 24-bit and 32-bit integer audio when starting the player.  The
+// formats must also be added in GetOutputSettings().
+//#define AUDIO_OUTPUT_S24_S32
+
 static constexpr size_t OPENSLES_BUFFERS { 10 };  /* maximum number of buffers */
 static constexpr std::chrono::milliseconds OPENSLES_BUFLEN { 10ms };
 // static constexpr int32_t POSITIONUPDATEPERIOD { 1000 };
@@ -69,7 +77,7 @@ int GetNativeOutputSampleRate(void)
 #endif
 }
 
-#if 0
+#ifdef OPENSLES_NATIVE_BUFFER_SIZE
 int GetNativeOutputFramesPerBuffer(void)
 {
     QJniObject activity = QNativeInterface::QAndroidApplication::context();
@@ -161,7 +169,7 @@ bool AudioOutputOpenSLES::StartPlayer()
     {
         case FORMAT_U8:     format_pcm.bitsPerSample = SL_PCMSAMPLEFORMAT_FIXED_8;  break;
         case FORMAT_S16:    format_pcm.bitsPerSample = SL_PCMSAMPLEFORMAT_FIXED_16; break;
-#if 0
+#ifdef AUDIO_OUTPUT_S24_S32
         case FORMAT_S24LSB: format_pcm.bitsPerSample = SL_PCMSAMPLEFORMAT_FIXED_24; break;
         case FORMAT_S24:
             format_pcm.endianness    = SL_BYTEORDER_BIGENDIAN;
@@ -348,7 +356,7 @@ AudioOutputSettings* AudioOutputOpenSLES::GetOutputSettings(bool /*digital*/)
     settings->AddSupportedFormat(FORMAT_S16);
     // settings->AddSupportedFormat(FORMAT_S24);
     // settings->AddSupportedFormat(FORMAT_S32);
-#if 0 // 32-bit floating point (AC3) is not supported on all platforms.
+#ifdef AUDIO_OUTPUT_FLOAT // 32-bit floating point (AC3) is not supported on all platforms.
     settings->AddSupportedFormat(FORMAT_FLT);
 #endif
 

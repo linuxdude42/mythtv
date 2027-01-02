@@ -21,6 +21,17 @@ extern "C" {
 }
 #include "eldutils.h"
 
+// Offer 24-bit integer output on Windows.  This isn't supported.
+//#define AUDIO_OUTPUT_S24
+
+// Offer 32-bit integer output on Windows.  This isn't supported on all
+// platforms.
+//#define AUDIO_OUTPUT_S32
+
+// Offer 32-bit floating point output on Windows and Android.  This isn't
+// supported on all platforms.
+//#define AUDIO_OUTPUT_FLOAT
+
 enum AudioFormat : std::uint8_t {
     FORMAT_NONE = 0,
     FORMAT_U8,

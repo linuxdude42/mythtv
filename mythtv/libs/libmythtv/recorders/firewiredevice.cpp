@@ -24,6 +24,11 @@
 
 #define LOC      QString("FireDev(%1): ").arg(guid_to_string(m_guid))
 
+// Log the CRC of each Program Association Table, and whether the data from
+// the previous channel has been cleared.  This also needs
+// "-v record --loglevel debug".
+//#define DEBUG_FIREWIRE_PAT
+
 static void fw_init(QMap<uint64_t,QString> &id_to_model);
 
 QMap<uint64_t,QString> FirewireDevice::s_idToModel;
@@ -337,7 +342,7 @@ void FirewireDevice::ProcessPATPacket(const TSPacket &tspacket)
         uint crc = pes.CalcCRC();
         m_bufferCleared |= (crc != m_lastCrc);
         m_lastCrc = crc;
-#if 0
+#ifdef DEBUG_FIREWIRE_PAT
         LOG(VB_RECORD, LOG_DEBUG, LOC +
             QString("ProcessPATPacket: CRC 0x%1 cleared: %2")
                 .arg(crc,0,16).arg(m_bufferCleared ? "yes" : "no"));

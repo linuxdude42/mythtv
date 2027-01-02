@@ -51,6 +51,9 @@
 
 #include "libmythbase/mythlogging.h"
 
+// Log the manufacturer of the CAM's application.
+//#define DEBUG_CI_APPLICATION_INFO
+
 // NOLINTBEGIN(cppcoreguidelines-macro-usage)
 #define esyslog(a...) LOG(VB_GENERAL, LOG_ERR, QString::asprintf(a))
 #define isyslog(a...) LOG(VB_DVBCAM, LOG_INFO, QString::asprintf(a))
@@ -1753,7 +1756,7 @@ bool cLlCiHandler::Process(void)
                                 Session->Process(Length - 4, Data + 4);
                                 if (Session->ResourceId() == RI_APPLICATION_INFORMATION)
                                 {
-#if 0
+#ifdef DEBUG_CI_APPLICATION_INFO
                                     esyslog("Test: %x",
                                             ((cCiApplicationInformation*)Session)->GetApplicationManufacturer());
 #endif

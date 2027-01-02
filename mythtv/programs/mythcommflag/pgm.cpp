@@ -12,6 +12,9 @@ extern "C" {
 #include "libavutil/imgutils.h"
 }
 
+// A function to convert a VideoFrameType to a PixelFormat.  Nothing calls it.
+//#define UNUSED_PIXEL_TYPE_CONVERSION
+
 // TODO: verify this
 /*
  * N.B.: this is really C code, but LOG, #define'd in mythlogging.h, is in
@@ -19,10 +22,10 @@ extern "C" {
  * means this has to be a C++ source file.
  */
 
-#if 0 /* compiler says its unused */
-static enum PixelFormat pixelTypeOfVideoFrameType(VideoFrameType codec)
+#ifdef UNUSED_PIXEL_TYPE_CONVERSION
+[[maybe_unused]] static AVPixelFormat pixelTypeOfVideoFrameType(VideoFrameType codec)
 {
-    /* XXX: how to map VideoFrameType values to PixelFormat values??? */
+    /* XXX: how to map VideoFrameType values to AVPixelFormat values??? */
     switch (codec) {
     case FMT_YV12:      return AV_PIX_FMT_YUV420P;
     default:            break;

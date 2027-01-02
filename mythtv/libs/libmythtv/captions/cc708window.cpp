@@ -7,6 +7,9 @@
 #include "libmythbase/mythlogging.h"
 #include "captions/cc708window.h"
 
+// Log each movement of the pen.  This also needs "-v vbi --loglevel debug".
+//#define DEBUG_CC708_PEN
+
 /************************************************************************
 
     FCC Addons to EIA-708.
@@ -555,7 +558,7 @@ void CC708Window::IncrPenLocation(void)
     new_row    += (m_print_dir == k708DirTopToBottom) ? +1 : 0;
     new_row    += (m_print_dir == k708DirBottomToTop) ? -1 : 0;
 
-#if 0
+#ifdef DEBUG_CC708_PEN
     LOG(VB_VBI, LOG_DEBUG, QString("IncrPen dir%1: (c %2, r %3) -> (%4,%5)")
             .arg(m_print_dir).arg(m_pen.m_column).arg(m_pen.m_row)
             .arg(new_column).arg(new_row));
@@ -598,7 +601,7 @@ void CC708Window::DecrPenLocation(void)
     new_row    -= (m_print_dir == k708DirTopToBottom) ? +1 : 0;
     new_row    -= (m_print_dir == k708DirBottomToTop) ? -1 : 0;
 
-#if 0
+#ifdef DEBUG_CC708_PEN
     LOG(VB_VBI, LOG_DEBUG, QString("DecrPen dir%1: (c %2, r %3) -> (%4,%5)")
         .arg(m_print_dir).arg(m_pen.m_column).arg(m_pen.m_row)
             .arg(new_column).arg(new_row));

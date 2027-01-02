@@ -35,6 +35,9 @@
 #define LOC_WARN QString("ThemeChooser, Warning: ")
 #define LOC_ERR QString("ThemeChooser, Error: ")
 
+// Use the backend to download themes, instead of downloading them directly.
+//#define DOWNLOAD_THEME_ON_BACKEND
+
 static const QRegularExpression kVersionDateRE{"\\.[0-9]{8,}.*"};
 
 /*!
@@ -727,7 +730,7 @@ void ThemeChooser::saveAndReload(MythUIButtonListItem *item)
 
         OpenBusyPopup(tr("Downloading %1 Theme").arg(info->GetName()));
         m_downloadTheme = info;
-#if 0
+#ifdef DOWNLOAD_THEME_ON_BACKEND
         m_downloadFile = RemoteDownloadFile(downloadURL,
                                             "Temp", baseName);
         m_downloadState = dsDownloadingOnBackend;

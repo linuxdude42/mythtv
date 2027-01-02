@@ -20,6 +20,15 @@
 //#define DEBUG_MPEG_RADIO // uncomment to strip video streams from TS stream
 #define LOC QString("MPEGStream[%1](0x%2): ").arg(m_cardId).arg((intptr_t)this, QT_POINTER_SIZE, 16, QChar('0'))
 
+// Start a new PSIP packet if the next section starts in the current TS
+// packet.  This doesn't work, because the PayloadStart() flag won't be set in
+// that TS packet.
+//#define SPLIT_PSIP_PACKETS
+
+// Log each audio/video listener that is added or removed.  This also needs
+// "-v record --loglevel debug".
+//#define DEBUG_AV_LISTENERS
+
 /** \class MPEGStreamData
  *  \brief Encapsulates data about MPEG stream and emits events for each table.
  */
@@ -245,7 +254,7 @@ PSIPTable* MPEGStreamData::AssemblePSIP(const TSPacket* tspacket,
         {
             if (partial->pesdata()[psip->SectionLength()] != 0xff)
             {
-#if 0 /* This doesn't work, you can't start PSIP packet like this
+#ifdef SPLIT_PSIP_PACKETS /* This doesn't work, you can't start PSIP packet like this
          because the PayloadStart() flag won't be set in this TSPacket
          -- dtk  May 4th, 2007
        */
@@ -1704,7 +1713,7 @@ void MPEGStreamData::AddAVListener(TSPacketListenerAV *val)
     }
 
     m_tsAvListeners.push_back(val);
-#if 0
+#ifdef DEBUG_AV_LISTENERS
     LOG(VB_RECORD, LOG_DEBUG, LOC + QString("AddAVListener 0x%1 added")
         .arg((uint64_t)val, 0, 16));
 #endif
@@ -1719,7 +1728,7 @@ void MPEGStreamData::RemoveAVListener(TSPacketListenerAV *val)
         if (((void*)val) == ((void*)*it))
         {
             m_tsAvListeners.erase(it);
-#if 0
+#ifdef DEBUG_AV_LISTENERS
             LOG(VB_RECORD, LOG_DEBUG, LOC + QString("RemoveAVListener 0x%1 found and removed")
                 .arg((uint64_t)val, 0, 16));
 #endif
@@ -1785,7 +1794,7 @@ void MPEGStreamData::AddEncryptionTestPID(uint pnum, uint pid, bool isvideo)
 {
     QMutexLocker locker(&m_encryptionLock);
 
-#if 0
+#ifdef DEBUG_ENCRYPTION_TEST
     LOG(VB_GENERAL, LOG_DEBUG, LOC + QString("AddEncryptionTestPID(%1, 0x%2)")
             .arg(pnum) .arg(pid, 0, 16));
 #endif
@@ -1803,7 +1812,7 @@ void MPEGStreamData::RemoveEncryptionTestPIDs(uint pnum)
 {
     QMutexLocker locker(&m_encryptionLock);
 
-#if 0
+#ifdef DEBUG_ENCRYPTION_TEST
     LOG(VB_RECORD, LOG_DEBUG, LOC +
         QString("Tearing down up decryption monitoring for program %1")
             .arg(pnum));
@@ -1815,7 +1824,7 @@ void MPEGStreamData::RemoveEncryptionTestPIDs(uint pnum)
     uint_vec_t pids = m_encryptionPnumToPids.value(pnum);
     for (uint pid : pids)
     {
-#if 0
+#ifdef DEBUG_ENCRYPTION_TEST
         LOG(VB_GENERAL, LOG_DEBUG, LOC +
             QString("Removing 0x%1 PID Enc monitoring").arg(pid,0,16));
 #endif
@@ -1855,7 +1864,7 @@ void MPEGStreamData::TestDecryption(const ProgramMapTable *pmt)
 {
     QMutexLocker locker(&m_encryptionLock);
 
-#if 0
+#ifdef DEBUG_ENCRYPTION_TEST
     LOG(VB_RECORD, LOG_DEBUG, LOC +
         QString("Setting up decryption monitoring for program %1")
             .arg(pmt->ProgramNumber()));
@@ -1964,7 +1973,7 @@ void MPEGStreamData::ProcessEncryptedPacket(const TSPacket& tspacket)
                 CryptStatus stat = m_encryptionPidToInfo.value(pid2).m_status;
                 enc_cnt[stat]++;
 
-#if 0
+#ifdef DEBUG_ENCRYPTION_TEST
                 LOG(VB_GENERAL, LOG_DEBUG, LOC +
                     QString("\tpnum %1 PID 0x%2 status: %3")
                         .arg(pnum).arg(pid2,0,16) .arg(toString(stat)));

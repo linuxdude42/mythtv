@@ -10,6 +10,10 @@
 #include "atscdescriptors.h"
 #include "atsc_huffman.h"
 
+// Log each character that is added to an uncompressed string.  This also
+// needs "--loglevel debug".
+//#define DEBUG_ATSC_STRINGS
+
 QString MultipleStringStructure::CompressionTypeString(uint i, uint j) const
 {
     uint ct = CompressionType(i, j);
@@ -138,7 +142,7 @@ QString MultipleStringStructure::Uncompressed(
         uint16_t hb = mode << 8;
         for (int j=0; j<len; j++)
         {
-#if 0
+#ifdef DEBUG_ATSC_STRINGS
             LOG(VB_GENERAL, LOG_DEBUG, QString("str.append(0x%1:0x%2) -> %3")
                 .arg(mode, 0, 16) .arg(buf[j], 0, 16) .arg(QChar(hb|buf[j])));
 #endif

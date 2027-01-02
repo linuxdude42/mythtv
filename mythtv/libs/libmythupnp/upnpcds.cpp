@@ -25,6 +25,13 @@
 #include "upnpresultcode.h"
 #include "upnputil.h"
 
+// Keep track of whether a search was successful.  Nothing uses the value.
+//#define UNUSED_SEARCH_DONE
+
+// Log the XML for each search result.  The update ID is reset to zero as
+// well.  This also needs "-v upnp --loglevel debug".
+//#define DEBUG_UPNP_SEARCH_RESULT
+
 static constexpr const char* DIDL_LITE_BEGIN { R"(<DIDL-Lite xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/" xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/">)" };
 static constexpr const char* DIDL_LITE_END   { "</DIDL-Lite>" };
 
@@ -236,7 +243,7 @@ bool UPnpCDS::ProcessRequest( HTTPRequest *pRequest )
 
         if ( pRequest->m_sBaseUrl != m_sControlUrl )
         {
-#if 0
+#ifdef DEBUG_UPNP_REQUEST_URL
             LOG(VB_UPNP, LOG_DEBUG,
                 QString("UPnpCDS::ProcessRequest - BaseUrl (%1) not ours...")
                     .arg(pRequest->m_sBaseUrl));
@@ -624,7 +631,7 @@ void UPnpCDS::HandleSearch( HTTPRequest *pRequest )
                              request.m_sSortCriteria,
                              request.m_sSearchClass));
 
-#if 0
+#ifdef UNUSED_SEARCH_DONE
     bool bSearchDone = false;
 #endif
 
@@ -646,7 +653,7 @@ void UPnpCDS::HandleSearch( HTTPRequest *pRequest )
             nTotalMatches   = pResult->m_nTotalMatches;
             nUpdateID       = pResult->m_nUpdateID;
             sResultXML      = pResult->GetResultXML(filter);
-#if 0
+#ifdef UNUSED_SEARCH_DONE
             bSearchDone = true;
 #endif
         }
@@ -655,7 +662,7 @@ void UPnpCDS::HandleSearch( HTTPRequest *pRequest )
         pResult = nullptr;
     }
 
-#if 0
+#ifdef DEBUG_UPNP_SEARCH_RESULT
     nUpdateID       = 0;
     LOG(VB_UPNP, LOG_DEBUG, sResultXML);
 #endif

@@ -12,6 +12,9 @@
 #include "tv_rec.h"
 #include "tvremoteutil.h"
 
+// Log each call to RemoteIsBusy().  This also needs "--loglevel debug".
+//#define DEBUG_REMOTE_IS_BUSY
+
 uint RemoteGetFlags(uint inputid)
 {
     if (gCoreContext->IsBackend())
@@ -367,7 +370,7 @@ RemoteEncoder *RemoteGetExistingRecorder(int recordernum)
 
 bool RemoteIsBusy(uint inputid, InputInfo &busy_input)
 {
-#if 0
+#ifdef DEBUG_REMOTE_IS_BUSY
     LOG(VB_GENERAL, LOG_DEBUG, QString("RemoteIsBusy(%1) %2")
             .arg(inputid).arg(gCoreContext->IsBackend() ? "be" : "fe"));
 #endif

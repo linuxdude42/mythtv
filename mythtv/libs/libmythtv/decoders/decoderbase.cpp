@@ -118,11 +118,11 @@ bool DecoderBase::PosMapFromDb(void)
         auto totframes =
             (long long)(m_ringBuffer->BD()->GetTotalTimeOfTitle().count() * m_fps);
         posMap[totframes] = m_ringBuffer->BD()->GetTotalReadPosition();
-#if 0
+#ifdef DEBUG_POSITION_MAP
         LOG(VB_PLAYBACK, LOG_DEBUG, LOC +
-            QString("%1 TotalTimeOfTitle() in ticks, %2 TotalReadPosition() "
+            QString("%1 TotalTimeOfTitle() in seconds, %2 TotalReadPosition() "
                     "in bytes, %3 is fps")
-                .arg(m_ringBuffer->BD()->GetTotalTimeOfTitle())
+                .arg(m_ringBuffer->BD()->GetTotalTimeOfTitle().count())
                 .arg(m_ringBuffer->BD()->GetTotalReadPosition()).arg(m_fps));
 #endif
     }
@@ -542,7 +542,7 @@ uint64_t DecoderBase::SavePositionMapDelta(long long first, long long last)
     m_playbackInfo->SavePositionMapDelta(posMap, type);
     m_playbackInfo->SavePositionMapDelta(durMap, MARK_DURATION_MS);
 
-#if 0
+#ifdef DEBUG_POSITION_MAP
     LOG(VB_GENERAL, LOG_DEBUG, LOC +
         QString("Saving position map [%1,%2] w/%3 keyframes, "
                 "took (%4,%5,%6) ms")

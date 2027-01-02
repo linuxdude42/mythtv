@@ -126,7 +126,7 @@ bool UPnpCMGR::ProcessRequest( HTTPRequest *pRequest )
 
         if ( pRequest->m_sBaseUrl != m_sControlUrl )
         {
-#if 0
+#ifdef DEBUG_UPNP_REQUEST_URL
             LOG(VB_UPNP, LOG_DEBUG,
                 QString("UPnpCMGR::ProcessRequest - BaseUrl (%1) not ours...")
                     .arg(pRequest->m_sBaseUrl));

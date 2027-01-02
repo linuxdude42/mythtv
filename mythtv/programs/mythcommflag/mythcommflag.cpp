@@ -61,6 +61,13 @@ extern "C" {
 #define LOC_WARN QString("MythCommFlag, Warning: ")
 #define LOC_ERR  QString("MythCommFlag, Error: ")
 
+// When queueing jobs for all recordings, skip any where the recording rule
+// doesn't enable commercial flagging.
+//#define HONOR_RULE_COMMFLAG_SETTING
+#ifdef HONOR_RULE_COMMFLAG_SETTING
+#include "libmythtv/recordinginfo.h"
+#endif
+
 // File scope variables
 namespace {
 
@@ -1195,7 +1202,7 @@ int main(int argc, char *argv[])
                         continue;
 
                     // recording rule did not enable commflagging
-#if 0
+#ifdef HONOR_RULE_COMMFLAG_SETTING
                     RecordingInfo recinfo(chanid, starttime);
                     if (!(recinfo.GetAutoRunJobs() & JOB_COMMFLAG))
                         continue;

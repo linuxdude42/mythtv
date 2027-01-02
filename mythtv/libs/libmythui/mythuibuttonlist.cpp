@@ -96,10 +96,10 @@ void MythUIButtonList::ToggleEnabled()
         Update();
 }
 
-#if 0
+#ifdef UNUSED_SET_DRAW_FROM_BOTTOM
 void MythUIButtonList::SetDrawFromBottom(bool draw)
 {
-    m_drawFromBottom = draw;
+    m_defaultDrawFromBottom = draw;
 }
 #endif
 

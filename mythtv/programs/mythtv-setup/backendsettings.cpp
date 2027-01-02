@@ -14,6 +14,9 @@
 // MythTV Setup
 #include "backendsettings.h"
 
+// A setting to include the recordings in the UPnP list of videos.
+//#define UPNP_RECORDINGS_UNDER_VIDEOS
+
 static TransMythUICheckBoxSetting *IsMasterBackend()
 {
     auto *gc = new TransMythUICheckBoxSetting();
@@ -826,7 +829,7 @@ static HostCheckBoxSetting *JobAllowUserJob(uint job_num)
     return bc;
 }
 
-#if 0
+#ifdef UPNP_RECORDINGS_UNDER_VIDEOS
 static GlobalCheckBoxSetting *UPNPShowRecordingUnderVideos()
 {
     GlobalCheckBoxSetting *gc = new GlobalCheckBoxSetting("UPnP/RecordingsUnderVideos");

@@ -37,6 +37,10 @@ static constexpr int MSG_NOSIGNAL { 0 };  // Apple also has SO_NOSIGPIPE?
 
 #include "zmserver.h"
 
+// Parse the length field at the start of each request.  The value isn't used
+// for anything.
+//#define PARSE_REQUEST_LENGTH
+
 // the version of the protocol we understand
 static constexpr const char* ZM_PROTOCOL_VERSION { "11" };
 
@@ -621,7 +625,7 @@ void ZMServer::tokenize(const std::string &command, std::vector<std::string> &to
 // returns true if we get a QUIT command from the client
 bool ZMServer::processRequest(char* buf, int nbytes)
 {
-#if 0
+#ifdef PARSE_REQUEST_LENGTH
     // first 8 bytes is the length of the following data
     char len[9];
     memcpy(len, buf, 8);

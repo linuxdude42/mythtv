@@ -22,6 +22,9 @@
 
 #include "libmythbase/mythcorecontext.h"
 
+// Test that the correct grabber script is found for an inetref.
+//#define TEST_FROM_INETREF
+
 void TestMetadataGrabber::initTestCase()
 {
     gCoreContext = new MythCoreContext("test_mythmetadatagrabber_1.0", nullptr);
@@ -49,7 +52,7 @@ void TestMetadataGrabber::test_inetref(void)
 
 void TestMetadataGrabber::test_fromInetref(void)
 {
-#if 0
+#ifdef TEST_FROM_INETREF
     MetaGrabberScript script;
     script = MetaGrabberScript::FromInetref("tvmaze.py_1234", false);
 

@@ -34,6 +34,10 @@
 #include "attributes.h"
 #include "mpeg2_internal.h"
 
+// A simpler version of MC_put_xy_8_altivec(), from before it was optimized.
+// This can't be enabled without removing the other version.
+//#define UNOPTIMIZED_MC_PUT_XY_8
+
 typedef vector signed char vector_s8_t;
 typedef vector unsigned char vector_u8_t;
 typedef vector signed short vector_s16_t;
@@ -497,7 +501,7 @@ static void MC_put_xy_8_altivec (uint8_t * dest, const uint8_t * ref,
     vec_ste ((vector_u32_t)tmp, 4, (unsigned int *)dest);
 }
 
-#if 0
+#ifdef UNOPTIMIZED_MC_PUT_XY_8
 static void MC_put_xy_8_altivec (uint8_t * dest, const uint8_t * ref,
 				 const int stride, int height)
 {

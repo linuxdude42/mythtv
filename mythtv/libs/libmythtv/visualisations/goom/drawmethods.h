@@ -3,6 +3,11 @@
 
 #include "libmythtv/sse2.h"
 
+// Move the pointer to the next pixel after drawing each point on a steep
+// line.  This has no effect, because the pointer is calculated again for each
+// point.
+//#define GOOM_ADVANCE_STEEP_LINES
+
 #define DRAWMETHOD_NORMAL(adr,col) {*(adr) = (col);}
 #define DRAWMETHOD_OR(adr,col) {*(adr)|=(col);}
 
@@ -111,7 +116,7 @@ inline void draw_line (int *data, int x1, int y1, int x2, int y2, int col, int s
 				int xx = x >> 16;
 				p = &data[(screenx * y) + xx];
 				DRAWMETHOD;
-#if 0
+#ifdef GOOM_ADVANCE_STEEP_LINES
 				if (xx < (screenx - 1)) {
 					p++;
 				}
@@ -142,7 +147,7 @@ inline void draw_line (int *data, int x1, int y1, int x2, int y2, int col, int s
 				int xx = x >> 16;
 				p = &data[(screenx * y) + xx];
 				DRAWMETHOD;
-#if 0
+#ifdef GOOM_ADVANCE_STEEP_LINES
 				if (xx < (screenx - 1)) {
 					p--;
 				}

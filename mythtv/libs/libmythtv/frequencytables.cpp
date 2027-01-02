@@ -9,6 +9,13 @@
 #include "frequencytables.h"
 #include "channelutil.h"
 
+// Log when no channel matches the requested frequency.  This also needs
+// "--loglevel debug".
+//#define DEBUG_CLOSEST_FREQID
+#ifdef DEBUG_CLOSEST_FREQID
+#include "libmythbase/mythlogging.h"
+#endif
+
 static bool             frequencies_initialized = false;
 static QMutex           frequencies_lock;
 static freq_table_map_t frequencies;
@@ -307,7 +314,7 @@ int get_closest_freqid(
         if ((min_freqid <= freqid) && (freqid <= max_freqid))
             return freqid;
     }
-#if 0
+#ifdef DEBUG_CLOSEST_FREQID
     LOG(VB_GENERAL, LOG_DEBUG,
         QString("get_closest_freqid(%1, %2, %3, %4) Failed sz(%5)")
             .arg(format) .arg(modulation) .arg(country) .arg(centerfreq)

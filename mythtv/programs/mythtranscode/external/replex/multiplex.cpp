@@ -7,6 +7,9 @@
 #include "ts.h"
 #include "libmythbase/mythlogging.h"
 
+// Log each padding pack that is written.
+//#define DEBUG_PADDING_PACKS
+
 static int buffers_filled(multiplex_t *mx)
 {
 	int aavail=0;
@@ -488,7 +491,7 @@ static void writeout_ext(multiplex_t *mx, int n)
 static void writeout_padding (multiplex_t *mx)
 {
 	std::array<uint8_t,3000> outbuf {};
-#if 0
+#ifdef DEBUG_PADDING_PACKS
 	LOG(VB_GENERAL, LOG_INFO, "writing PADDING pack");
 #endif
 

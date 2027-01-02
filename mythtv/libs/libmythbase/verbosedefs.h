@@ -29,6 +29,9 @@
 /// processed by the verboseArgParse() function and help info printed when
 /// "-v help" is used.
 
+// The VB_IMPORTANT and VB_EXTRA flags.  These were replaced by log levels.
+//#define OBSOLETE_VERBOSE_FLAGS
+
 #undef VERBOSE_PREAMBLE
 #undef VERBOSE_POSTAMBLE
 #undef VERBOSE_MAP
@@ -79,7 +82,7 @@ VERBOSE_MAP(VB_ALL,       ~0ULL, false,
             "ALL available debug output")
 VERBOSE_MAP(VB_MOST,      0xffffffff3ffeffffULL, false,
             "Most debug (nodatabase,notimestamp,noextra)")
-#if 0
+#ifdef OBSOLETE_VERBOSE_FLAGS
 VERBOSE_MAP(VB_IMPORTANT, 0x00000001, false,
             "Errors or other very important messages")
 #endif
@@ -137,7 +140,7 @@ VERBOSE_MAP(VB_GUI,       0x04000000, true,
             "GUI related messages")
 VERBOSE_MAP(VB_SYSTEM,    0x08000000, true,
             "External executable related messages")
-#if 0
+#ifdef OBSOLETE_VERBOSE_FLAGS
 VERBOSE_MAP(VB_EXTRA,     0x40000000, true,
             "More detailed messages in selected levels")
 #endif

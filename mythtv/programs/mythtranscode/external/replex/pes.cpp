@@ -40,6 +40,13 @@
 #include "pes.h"
 #include "libmythbase/mythlogging.h"
 
+// Log the values and result each time that two timestamps are compared.
+//#define DEBUG_PTSCMP
+
+// Functions to extract the system clock reference from a program stream.
+// Nothing calls them.
+//#define UNUSED_PS_SCR_HELPERS
+
 void printpts(int64_t pts)
 {
 	int negative = 0;
@@ -128,7 +135,7 @@ int ptscmp(uint64_t pts1, uint64_t pts2)
 		else 
 			ret = -2;
 	}
-#if 0
+#ifdef DEBUG_PTSCMP
 	LOG(VB_GENERAL, LOG_INFO,
 	    QString("PTSCMP: %1 %2 %3\n").arg(pts1).arg(pts2).arg(ret));
 	printpts(pts1);
@@ -400,7 +407,7 @@ void get_pes (pes_in_t *p, uint8_t *buf, int count, void (*func)(pes_in_t *p))
 }
 
 
-#if 0
+#ifdef UNUSED_PS_SCR_HELPERS
 static uint32_t scr_base_ps(const uint8_t *scr)
 {
 	uint32_t base = 0;

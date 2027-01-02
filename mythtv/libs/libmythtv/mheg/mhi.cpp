@@ -45,6 +45,10 @@ extern "C" {
 #include "libavutil/imgutils.h"
 }
 
+// Send the fast forward and rewind keys to the MHEG application.  These
+// conflict with the left and right keys.
+//#define MHEG_SEEK_KEYS
+
 static bool       ft_loaded = false;
 static FT_Library ft_library;
 
@@ -595,7 +599,7 @@ MHKeyLookup::MHKeyLookup()
     key(ACTION_PAUSE,      122, 6,7);
     key(ACTION_JUMPFFWD,   123, 6,7); // 123= Skip Forward
     key(ACTION_JUMPRWND,   124, 6,7); // 124= Skip Back
-#if 0 // These conflict with left & right
+#ifdef MHEG_SEEK_KEYS // These conflict with left & right
     key(ACTION_SEEKFFWD,   125, 6,7); // 125= Fast Forward
     key(ACTION_SEEKRWND,   126, 6,7); // 126= Rewind
 #endif

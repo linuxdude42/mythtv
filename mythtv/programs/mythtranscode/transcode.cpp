@@ -44,6 +44,10 @@ extern "C" {
 
 #define LOC QString("Transcode: ")
 
+// Log the difference between the audio and video time for each frame.  This
+// also needs "--loglevel debug".
+//#define DEBUG_AV_SYNC
+
 Transcode::Transcode(ProgramInfo *pginfo) :
     m_proginfo(pginfo),
     m_recProfile(new RecordingProfile("Transcoders"))
@@ -666,13 +670,12 @@ int Transcode::TranscodeFile(const QString &inputname,
                 wait_recover = 0;
             }
 
-#if 0
-            int buflen = (int)(arb->audiobuffer_len / rateTimeConv);
+#ifdef DEBUG_AV_SYNC
             LOG(VB_GENERAL, LOG_DEBUG,
                 QString("%1: video time: %2 audio time: %3 "
-                        "buf: %4 exp: %5 delta: %6")
+                        "exp: %4 delta: %5")
                     .arg(curFrameNum) .arg(frame.m_timecode.count())
-                    .arg(arb->last_audiotime) .arg(buflen) .arg(audbufTime.count())
+                    .arg(arb->m_last_audiotime.count()) .arg(audbufTime.count())
                     .arg(delta.count()));
 #endif
             AudioBuffer *ab = nullptr;

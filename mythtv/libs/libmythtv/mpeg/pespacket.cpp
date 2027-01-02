@@ -18,6 +18,11 @@ extern "C" {
 #include <vector>
 #include <map>
 
+// Log the packets that are still allocated each time that one is freed, and
+// when all of the blocks are freed.  This is for finding memory leaks.  This
+// also needs "--loglevel debug".
+//#define DEBUG_PES_ALLOCATION
+
 // return true if complete or broken
 bool PESPacket::AddTSPacket(const TSPacket* packet, int cardid, bool &broken)
 {
@@ -324,7 +329,7 @@ static void return_188_block(unsigned char* ptr)
             delete b;
         mem188.clear();
         free188.clear();
-#if 0
+#ifdef DEBUG_PES_ALLOCATION
         LOG(VB_GENERAL, LOG_DEBUG, "freeing all 188 blocks");
 #endif
     }
@@ -356,14 +361,13 @@ static void return_4096_block(unsigned char* ptr)
     alloc4096.erase(ptr);
     free4096.push_back(ptr);
 
-#if 0 // enable this to debug memory leaks
+#ifdef DEBUG_PES_ALLOCATION // enable this to debug memory leaks
         LOG(VB_GENERAL, LOG_DEBUG, QString("%1 4096 blocks remain")
             .arg(alloc4096.size()));
-        map<unsigned char*, bool>::iterator it;
-        for (it = alloc4096.begin(); it != alloc4096.end(); ++it)
+        for (const auto & block : alloc4096)
         {
-            TSPacket *ts = (TSPacket*) it->first;
-            LGO(VB_GENERAL, LOG_DEBUG, QString("PES Packet: pid(0x%1)")
+            auto *ts = reinterpret_cast<TSPacket*>(block.first);
+            LOG(VB_GENERAL, LOG_DEBUG, QString("PES Packet: pid(0x%1)")
                 .arg(ts->PID(),0,16));
             if (ts->PID() == 0x1ffb)
             {
@@ -381,7 +385,7 @@ static void return_4096_block(unsigned char* ptr)
             delete b;
         mem4096.clear();
         free4096.clear();
-#if 0
+#ifdef DEBUG_PES_ALLOCATION
         LOG(VB_GENERAL, LOG_DEBUG, "freeing all 4096 blocks");
 #endif
     }

@@ -634,11 +634,11 @@ std::vector<AVCInfo> DarwinFirewireDevice::GetSTBList(void)
 
 std::vector<AVCInfo> DarwinFirewireDevice::GetSTBListPrivate(void)
 {
-#if 0
+#ifdef DEBUG_FIREWIRE_STB_LIST
     LOG(VB_GENERAL, LOG_DEBUG, LOC + "GetSTBListPrivate -- begin");
 #endif
     QMutexLocker locker(&m_lock);
-#if 0
+#ifdef DEBUG_FIREWIRE_STB_LIST
     LOG(VB_GENERAL, LOG_DEBUG, LOC + "GetSTBListPrivate -- got lock");
 #endif
 
@@ -653,7 +653,7 @@ std::vector<AVCInfo> DarwinFirewireDevice::GetSTBListPrivate(void)
         }
     }
 
-#if 0
+#ifdef DEBUG_FIREWIRE_STB_LIST
     LOG(VB_GENERAL, LOG_DEBUG, LOC + "GetSTBListPrivate -- end");
 #endif
     return list;

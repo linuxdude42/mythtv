@@ -26,6 +26,10 @@
 #define LOC_ERR QString("MythGame:GAMEHANDLER Error: ")
 #define LOC QString("MythGame:GAMEHANDLER: ")
 
+// Log the key used to look up each game, and the genre and screenshot that
+// were found for it.  This also needs "--loglevel debug".
+//#define DEBUG_GAME_METADATA
+
 static QList<GameHandler*> *handlers = nullptr;
 
 static void checkHandlers(void)
@@ -154,7 +158,7 @@ void GameHandler::GetMetadata(GameHandler *handler, const QString& rom, QString*
 
     *CRC32 = crcinfo(rom, handler->GameType(), &key, &m_romDB);
 
-#if 0
+#ifdef DEBUG_GAME_METADATA
     LOG(VB_GENERAL, LOG_DEBUG, "Key = " + key);
 #endif
 
@@ -461,9 +465,9 @@ void GameHandler::UpdateGameDB(GameHandler *handler)
             else
                 ScreenShot.clear();
 
-#if 0
+#ifdef DEBUG_GAME_METADATA
             LOG(VB_GENERAL, LOG_INFO, QString("file %1 - genre %2 ")
-                    .arg(iter.data().Rom()).arg(Genre));
+                    .arg(game.Rom()).arg(Genre));
             LOG(VB_GENERAL, LOG_INFO, QString("screenshot %1").arg(ScreenShot));
 #endif
 

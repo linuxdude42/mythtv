@@ -13,6 +13,10 @@
 #include "dsmccobjcarousel.h"
 #include "dsmcc.h"
 
+// Log the association tag of each binder.  This also needs
+// "--loglevel debug".
+//#define DEBUG_BIOP_BINDER
+
 int BiopNameComp::Process(const unsigned char *data)
 {
     int off = 0;
@@ -419,7 +423,7 @@ int BiopConnbinder::Process(const unsigned char *data)
     {
         /* UKProfile - only first tap read */
         int ret = m_tap.Process(data + off);
-#if 0
+#ifdef DEBUG_BIOP_BINDER
         LOG(VB_GENERAL, LOG_DEBUG, QString("Binder - assoc_tag %1")
                                        .arg(m_tap.m_assocTag));
 #endif

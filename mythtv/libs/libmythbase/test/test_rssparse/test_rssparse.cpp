@@ -21,13 +21,19 @@
 #include <string>
 #include "test_rssparse.h"
 
+// Print the name of every time zone that Qt knows about.
+//#define DEBUG_TIME_ZONES
+#ifdef DEBUG_TIME_ZONES
+#include <QTimeZone>
+#endif
+
 Parse *gParse {nullptr};
 
 void TestRSSParse::initTestCase()
 {
     gParse = new Parse;
 
-#if 0
+#ifdef DEBUG_TIME_ZONES
     QList<QByteArray> timezones = QTimeZone::availableTimeZoneIds();
 
     std::cerr << "Time Zone Names:" << std::endl;

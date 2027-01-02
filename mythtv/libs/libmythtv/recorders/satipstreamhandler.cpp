@@ -26,6 +26,10 @@
 
 #define LOC QString("SatIPSH[%1]: ").arg(m_inputId)
 
+// Log each read of the RTP and RTCP sockets, and the contents of the RTCP
+// packets.  This also needs "-v record --loglevel debug".
+//#define DEBUG_SATIP_READS
+
 // For implementing Get & Return
 QMap<QString, SatIPStreamHandler*> SatIPStreamHandler::s_handlers;
 QMap<QString, uint>                SatIPStreamHandler::s_handlersRefCnt;
@@ -596,15 +600,15 @@ SatIPDataReadHelper::~SatIPDataReadHelper()
 
 void SatIPDataReadHelper::ReadPending()
 {
-#if 0
-    LOG(VB_RECORD, LOG_INFO, LOC_RH + QString("%1").arg(__func__));
+#ifdef DEBUG_SATIP_READS
+    LOG(VB_RECORD, LOG_INFO, LOC_DRH + QString("%1").arg(__func__));
 #endif
 
     RTPDataPacket pkt;
 
     while (m_socket->hasPendingDatagrams())
     {
-#if 0
+#ifdef DEBUG_SATIP_READS
         LOG(VB_RECORD, LOG_INFO, LOC_DRH + QString("%1 hasPendingDatagrams").arg(__func__));
 #endif
         QHostAddress sender;
@@ -736,7 +740,7 @@ void SatIPControlReadHelper::ReadPending()
 {
     while (m_socket->hasPendingDatagrams())
     {
-#if 0
+#ifdef DEBUG_SATIP_READS
         LOG(VB_RECORD, LOG_INFO, LOC_CRH +
             QString("Processing RTCP packet(pendingDatagramSize:%1)")
                 .arg(m_socket->pendingDatagramSize()));
@@ -758,7 +762,7 @@ void SatIPControlReadHelper::ReadPending()
         bool found = false;
         int i = 0;
 
-#if 0
+#ifdef DEBUG_SATIP_READS
         LOG(VB_RECORD, LOG_DEBUG, LOC_CRH + QString(">2 %1 ").arg(__func__) + data.join('^'));
 #endif
         while (!found && i < data.length())

@@ -35,6 +35,10 @@
 #include "mythcorecontext.h"
 #include "portchecker.h"
 
+// Treat it as an error if a BACKEND_MESSAGE event is received on a socket
+// that shouldn't get events.
+//#define REJECT_BACKEND_MESSAGE
+
 const int MythSocket::kSocketReceiveBufferSize = 128 * 1024;
 
 QMutex MythSocket::s_loopbackCacheLock;
@@ -361,7 +365,7 @@ bool MythSocket::SendReceiveStringList(
         return false;
     }
 
-#if 0
+#ifdef REJECT_BACKEND_MESSAGE
     if (!strlist.empty() && strlist[0] == "BACKEND_MESSAGE")
     {
         LOG(VB_GENERAL, LOG_ERR, LOC() + "Got MythEvent on non-event socket");

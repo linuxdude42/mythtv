@@ -56,6 +56,10 @@
 #include "httpserver.h"
 #include "upnpresultcode.h"
 
+// Log each request after it has been parsed, and the range of bytes sent for
+// each file.  This also needs "-v http --loglevel debug".
+//#define DEBUG_HTTP_REQUEST
+
 #ifndef O_LARGEFILE
 #define O_LARGEFILE 0
 #endif
@@ -648,7 +652,7 @@ qint64 HTTPRequest::SendResponseFile( const QString& sFileName )
     // Write out File.
     // ----------------------------------------------------------------------
 
-#if 0
+#ifdef DEBUG_HTTP_REQUEST
     LOG(VB_HTTP, LOG_DEBUG,
         QString("SendResponseFile : size = %1, start = %2, end = %3")
             .arg(llSize).arg(llStart).arg(llEnd));
@@ -1452,13 +1456,12 @@ bool HTTPRequest::ParseRequest()
         else
             ExtractMethodFromURL();
 
-#if 0
+#ifdef DEBUG_HTTP_REQUEST
         if (m_sMethod != "*" )
             LOG(VB_HTTP, LOG_DEBUG,
                 QString("HTTPRequest::ParseRequest - Socket (%1) Base (%2) "
-                        "Method (%3) - Bytes in Socket Buffer (%4)")
-                    .arg(getSocketHandle()) .arg(m_sBaseUrl)
-                    .arg(m_sMethod) .arg(BytesAvailable()));
+                        "Method (%3)")
+                    .arg(getSocketHandle()) .arg(m_sBaseUrl, m_sMethod));
 #endif
     }
     catch(...)

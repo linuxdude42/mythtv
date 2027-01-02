@@ -19,6 +19,10 @@
 #define LOC QString("UPnPScan: ")
 #define ERR QString("UPnPScan error: ")
 
+// Add the headers for a UPnP M-POST request, which was the fallback if a
+// normal POST was refused.
+//#define UPNP_MPOST_HEADERS
+
 static constexpr uint8_t MAX_ATTEMPTS { 5 };
 
 QString MediaServerItem::NextUnbrowsed(void) const
@@ -850,7 +854,7 @@ void UPNPScanner::SendBrowseRequest(const QUrl &url, const QString &objectid)
     req.setRawHeader("CONTENT-TYPE", "text/xml; charset=\"utf-8\"");
     req.setRawHeader("SOAPACTION",
                   "\"urn:schemas-upnp-org:service:ContentDirectory:1#Browse\"");
-#if 0
+#ifdef UPNP_MPOST_HEADERS
     req.setRawHeader("MAN", "\"http://schemasxmlsoap.org/soap/envelope/\"");
     req.setRawHeader("01-SOAPACTION",
                   "\"urn:schemas-upnp-org:service:ContentDirectory:1#Browse\"");

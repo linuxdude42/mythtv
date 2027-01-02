@@ -65,6 +65,13 @@ typedef int_fast16_t fi16;	typedef uint_fast16_t fu16;
 typedef int_fast32_t fi32;	typedef uint_fast32_t fu32;
 #endif
 
+// Extra functions for reading and writing big and little endian values.
+// Nothing calls them.
+//#define UNUSED_ENDIAN_HELPERS
+
+// The usage message from when this was a separate program.  Nothing calls it.
+//#define STANDALONE_PXSUP2DAST
+
 
 #define GCCATTR_PRINTF(m, n) __attribute__ ((format (printf, m, n)))
 #define GCCATTR_UNUSED	 __attribute ((unused))
@@ -319,7 +326,7 @@ static fu32 get_uint32_le(const eu8 * bytes)
             (fu32)bytes[0];
 }
 
-#if 0  /* protoline */
+#ifdef UNUSED_ENDIAN_HELPERS  /* protoline */
 static fu32 get_uint16_le(const eu8 * bytes)  {
     return ((fu16)(bytes[1]) << 8) +
             (fu16)(bytes[0]); }
@@ -331,7 +338,7 @@ static void set_uint32_be(eu8 * ptr, eu32 value)
     ptr[0] = value>>24; ptr[1] = value>>16; ptr[2] = value>>8; ptr[3] =value; 
 }
 
-#if 0 /* protoline */
+#ifdef UNUSED_ENDIAN_HELPERS /* protoline */
 static void set_uint16_be(eu8 * ptr, eu32 value) {
     ptr[0] = value>>8; ptr[1] = value; }
 
@@ -855,7 +862,7 @@ static void pxsubtitle(const char * supfile, FILE * ofh, eu8 palette[16][3],
     exc_end(1);
 }
 
-#if 0
+#ifdef STANDALONE_PXSUP2DAST
 GCCATTR_NORETURN static void usage(const char * pn)
 {
     exc_throw(MiscError, "\n"

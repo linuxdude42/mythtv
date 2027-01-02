@@ -11,6 +11,10 @@
 #include "libmythui/mythuitype.h"
 #include "libmythui/mythmainwindow.h" // for MythMainWindow::drawRefresh
 
+// Allow the text to be moved to an alternate area of the screen.  Nothing
+// uses this.
+//#define MYTHUITEXT_ALTERNATE_AREA
+
 static constexpr uint8_t DEFAULT_REFRESH_RATE { 70 }; // Hz
 
 class MythFontProperties;
@@ -50,7 +54,7 @@ class MUI_PUBLIC MythUIText : public MythUIType, public StorageUser
     void SetTemplateText(const QString &text) { m_templateText = text; }
     QString GetTemplateText(void) const { return m_templateText; }
 
-#if 0 // Not currently used
+#ifdef MYTHUITEXT_ALTERNATE_AREA // Not currently used
     void UseAlternateArea(bool useAlt);
 #endif
 
@@ -118,7 +122,7 @@ class MUI_PUBLIC MythUIText : public MythUIType, public StorageUser
     QString m_defaultMessage;
     QString m_templateText;
 
-#if 0 // Not currently used
+#ifdef MYTHUITEXT_ALTERNATE_AREA // Not currently used
     bool m_usingAltArea           {false};
 #endif
     bool m_shrinkNarrow           {true};

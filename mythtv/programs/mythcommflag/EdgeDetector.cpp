@@ -15,6 +15,13 @@ extern "C" {
 #include "EdgeDetector.h"
 #include "FrameAnalyzer.h"
 
+// Check that the number of pixels examined matches the size of the frame,
+// less the size of the excluded area.
+//#define CHECK_EDGE_PIXEL_COUNT
+#ifdef CHECK_EDGE_PIXEL_COUNT
+#include <cassert>
+#endif
+
 namespace edgeDetector {
 
 using namespace frameAnalyzer;
@@ -108,12 +115,12 @@ edge_mark(AVFrame *dst, int dstheight,
     }
 
     int dstnn = dstwidth * dstheight;
-#if 0
+#ifdef CHECK_EDGE_PIXEL_COUNT
     assert(nn == dstnn -
-            (min(max(0, excluderow + excludeheight), dstheight) -
-                min(max(0, excluderow), dstheight)) *
-            (min(max(0, excludecol + excludewidth), dstwidth) -
-                min(max(0, excludecol), dstwidth)));
+            ((std::clamp(excluderow + excludeheight, 0, dstheight) -
+              std::clamp(excluderow, 0, dstheight)) *
+             (std::clamp(excludecol + excludewidth, 0, dstwidth) -
+              std::clamp(excludecol, 0, dstwidth))));
 #endif
     memset(dst->data[0], 0, dstnn * sizeof(*dst->data[0]));
 

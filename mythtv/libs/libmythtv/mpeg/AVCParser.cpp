@@ -10,6 +10,14 @@
 #include "bitreader.h"
 #include "bytereader.h"
 
+// Parse the rest of the picture parameter set.  None of the values are
+// needed.
+//#define AVC_PARSE_FULL_PPS
+
+// Parse the rest of the recovery point SEI message.  None of the values are
+// needed.
+//#define AVC_PARSE_FULL_RECOVERY_POINT
+
 /*
   Most of the comments below were cut&paste from ITU-T Rec. H.264
   as found here:  http://www.itu.int/rec/T-REC-H.264/e
@@ -925,7 +933,7 @@ void AVCParser::decode_PPS(BitReader& br)
      */
     m_picOrderPresentFlag = br.get_bits(1);
 
-#if 0 // Rest not currently needed, and requires <math.h>
+#ifdef AVC_PARSE_FULL_PPS // Rest not currently needed, and requires <math.h>
     uint num_slice_groups = br.get_ue_golomb() + 1;
     if (num_slice_groups > 1) // num_slice_groups (minus 1)
     {
@@ -979,7 +987,7 @@ void AVCParser::decode_PPS(BitReader& br)
 void AVCParser::decode_SEI(BitReader& br)
 {
     int   recovery_frame_cnt = -1;
-#if 0
+#ifdef AVC_PARSE_FULL_RECOVERY_POINT
     bool  exact_match_flag = false;
     bool  broken_link_flag = false;
     int   changing_group_slice_idc = -1;
@@ -1004,7 +1012,7 @@ void AVCParser::decode_SEI(BitReader& br)
         if (type == SEI_TYPE_RECOVERY_POINT)
         {
             recovery_frame_cnt = br.get_ue_golomb();
-#if 0
+#ifdef AVC_PARSE_FULL_RECOVERY_POINT
             exact_match_flag = (br.get_bits(1) != 0U);
             broken_link_flag = (br.get_bits(1) != 0U);
             changing_group_slice_idc = br.get_bits(2);

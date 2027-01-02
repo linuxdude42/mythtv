@@ -29,6 +29,10 @@
 #include "playlistcontainer.h"
 #include "smartplaylist.h"
 
+// Log the name, ID and contents of a playlist when describeYourself() is
+// called.  This also needs "--loglevel debug".
+//#define DEBUG_PLAYLIST
+
 ///////////////////////////////////////////////////////////////////////////////
 // Playlist
 
@@ -467,13 +471,11 @@ void Playlist::shuffleTracks(MusicPlayer::ShuffleMode shuffleMode)
 void Playlist::describeYourself(void) const
 {
     //  This is for debugging
-#if 0
+#ifdef DEBUG_PLAYLIST
     LOG(VB_GENERAL, LOG_DEBUG,
-        QString("Playlist with name of \"%1\"").arg(name));
+        QString("Playlist with name of \"%1\"").arg(m_name));
     LOG(VB_GENERAL, LOG_DEBUG,
-        QString("        playlistid is %1").arg(laylistid));
-    LOG(VB_GENERAL, LOG_DEBUG,
-        QString("     songlist(raw) is \"%1\"").arg(raw_songlist));
+        QString("        playlistid is %1").arg(m_playlistid));
     LOG(VB_GENERAL, LOG_DEBUG, "     songlist list is ");
 #endif
 

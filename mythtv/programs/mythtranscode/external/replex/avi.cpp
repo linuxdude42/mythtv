@@ -43,12 +43,19 @@
 
 #include "libmythbase/mythlogging.h"
 
+// Functions to read a big endian value, and to log the start of a header.
+// Nothing calls them.
+//#define UNUSED_AVI_HELPERS
+
+// Log the length of each audio chunk.
+//#define DEBUG_AVI_CHUNK_LENGTH
+
 static uint32_t getle32(uint8_t *buf)
 {
 	return (buf[3]<<24)|(buf[2]<<16)|(buf[1]<<8)|buf[0];
 }
 
-#if 0
+#ifdef UNUSED_AVI_HELPERS
 static uint32_t getbe32(uint8_t *buf)
 {
 	return (buf[0]<<24)|(buf[1]<<16)|(buf[2]<<8)|buf[3];
@@ -622,7 +629,7 @@ void get_avi(pes_in_t *p, uint8_t *buf, int count, void (*func)(pes_in_t *p))
 			}
 			p->done = 1;
 			p->ini_pos = ring_wpos(p->rbuf); 
-#if 0
+#ifdef DEBUG_AVI_CHUNK_LENGTH
 			if (p->type == 1)
 			{
 				LOG(VB_GENERAL, LOG_ERR, QString("audio 0x%1 0x%2")

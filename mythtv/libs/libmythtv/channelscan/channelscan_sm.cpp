@@ -67,6 +67,27 @@
 #include "recorders/hdhrchannel.h"
 #include "recorders/v4lchannel.h"
 
+// Log the contents of each Service Description Table that is for another
+// transport.  This also needs "-v chanscan --loglevel debug".
+//#define DEBUG_SDT_OTHER
+
+// Log each default authority that is found in a Service Description Table.
+// This also needs "-v chanscan --loglevel debug".
+//#define DEBUG_DEFAULT_AUTHORITY
+
+// Always use the program guide data from Kabelplus (AT), even if the channel
+// says that there isn't any.  The provider has since changed its signaling.
+// See ticket #9592.
+//#define KABELPLUS_FORCE_GUIDE
+
+// Only use the Sky channel numbers for known Sky networks.  This prevents
+// scanning on some of the Sky satellites.
+//#define RESTRICT_SKY_NETWORKS
+
+// Log each logical channel number found in a Bouquet Association Table.  This
+// also needs "-v chanscan".
+//#define DEBUG_SKY_LCN
+
 /// SDT's should be sent every 2 seconds and NIT's every
 /// 10 seconds, so lets wait at least 30 seconds, in
 /// case of bad transmitter or lost packets.
@@ -584,7 +605,7 @@ void ChannelScanSM::HandleBAT(const BouquetAssociationTable *bat)
 void ChannelScanSM::HandleSDTo(uint tsid, const ServiceDescriptionTable *sdt)
 {
     QMutexLocker locker(&m_lock);
-#if 0
+#ifdef DEBUG_SDT_OTHER
     LOG(VB_CHANSCAN, LOG_DEBUG, LOC +
         QString("Got a Service Description Table (other) for Transport ID %1 section %2/%3")
             .arg(tsid).arg(sdt->Section()).arg(sdt->LastSection()));
@@ -608,7 +629,7 @@ void ChannelScanSM::HandleSDTo(uint tsid, const ServiceDescriptionTable *sdt)
             DefaultAuthorityDescriptor authority(def_auth);
             if (!authority.IsValid())
                 continue;
-#if 0
+#ifdef DEBUG_DEFAULT_AUTHORITY
             LOG(VB_CHANSCAN, LOG_DEBUG, LOC +
                 QString("Found default authority '%1' in SDTo for service nid %2 tid %3 sid %4")
                     .arg(authority.DefaultAuthority())
@@ -645,10 +666,10 @@ bool ChannelScanSM::TestNextProgramEncryption(void)
     {
         uint pnum = 0;
         QMap<uint, uint>::const_iterator it = m_currentEncryptionStatus.cbegin();
-#if 0
+#ifdef DEBUG_ENCRYPTION_TEST
         LOG(VB_GENERAL, LOG_DEBUG, LOC + QString("%1/%2 checked")
-            .arg(currentEncryptionStatusChecked.size())
-            .arg(currentEncryptionStatus.size()));
+            .arg(m_currentEncryptionStatusChecked.size())
+            .arg(m_currentEncryptionStatus.size()));
 #endif
         while (it != m_currentEncryptionStatus.cend())
         {
@@ -1218,7 +1239,7 @@ static void update_info(ChannelInsertInfo &info,
     bool force_guide_present = (
         // Telenor (NO)
         (sdt->OriginalNetworkID() == OriginalNetworkID::TELENOR) ||
-#if 0 // #9592#comment:23 - meanwhile my provider changed his signaling
+#ifdef KABELPLUS_FORCE_GUIDE // #9592#comment:23 - meanwhile my provider changed his signaling
         // Kabelplus (AT) formerly Kabelsignal, registered to NDS, see #9592
         (sdt->OriginalNetworkID() ==   222) ||
 #endif
@@ -1288,7 +1309,7 @@ static void update_info(ChannelInsertInfo &info,
         DefaultAuthorityDescriptor authority(def_auth);
         if (authority.IsValid())
         {
-#if 0
+#ifdef DEBUG_DEFAULT_AUTHORITY
             LOG(VB_CHANSCAN, LOG_DEBUG,
                 QString("ChannelScanSM: Found default authority '%1' in SDT for service onid %2 tid %3 sid %4")
                     .arg(authority.DefaultAuthority())
@@ -1618,7 +1639,7 @@ ChannelScanSM::GetChannelList(transport_scan_items_it_t trans_info,
             uint netid = bat->OriginalNetworkID(t);
 
             // No network check to allow scanning on all Sky satellites
-#if 0
+#ifdef RESTRICT_SKY_NETWORKS
             if (!(netid == OriginalNetworkID::SES2  ||
                   netid == OriginalNetworkID::BBC   ||
                   netid == OriginalNetworkID::SKYNZ ))
@@ -1682,7 +1703,7 @@ ChannelScanSM::GetChannelList(transport_scan_items_it_t trans_info,
                                 if (lcn_sid.value(lcn,0) == 0)
                                     lcn_sid[lcn] = ((qlonglong)netid<<32) | service_id;
                             }
-#if 0
+#ifdef DEBUG_SKY_LCN
                             LOG(VB_CHANSCAN, LOG_INFO, LOC +
                                 QString("LCN bid:%1 tid:%2 rid:%3 sid:%4 lcn:%5")
                                     .arg(bat->BouquetID()).arg(bat->TSID(t)).arg(region_id).arg(service_id).arg(lcn));

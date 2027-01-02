@@ -19,6 +19,15 @@
 #include "mythdirs.h"
 #include "mythlogging.h"
 
+// Use the directories provided by QStandardPaths for the configuration and
+// shared data.  This might be able to replace the code for each of the
+// individual operating systems.
+//#define USE_QT_STANDARD_PATHS
+
+// On Android, keep the data on whichever of the internal storage or the SD
+// card has the most free space.
+//#define ANDROID_SELECT_LARGEST_STORAGE
+
 static QString installprefix;
 static QString appbindir;
 static QString sharedir;
@@ -67,7 +76,7 @@ void InitializeMythDirs(void)
         confdir = QDir(confdir).canonicalPath() + "/";
     }
 
-  #if 0
+  #ifdef USE_QT_STANDARD_PATHS
     // The following code only works for Qt 5.0 and above, but it may
     // be a generic solution for both windows & linux.
     // Re-evalute use oce min Qt == 5.0
@@ -137,7 +146,7 @@ void InitializeMythDirs(void)
     if (confdir.isEmpty())
         confdir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
 
-#if 0
+#ifdef ANDROID_SELECT_LARGEST_STORAGE
     // TODO allow choice of base fs or the SD card for data
     QStringList appLocs = QStandardPaths::standardLocations(QStandardPaths::AppDataLocation);
     uintmax_t maxFreeSpace = 0;

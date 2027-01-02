@@ -59,6 +59,14 @@
 
 #define LOC_MML QString("Manual Metadata Lookup: ")
 
+// Log each remote image that is looked for, and the result.  This also needs
+// "--loglevel debug".
+//#define DEBUG_REMOTE_IMAGE_CHECK
+
+// Log each of the file names that is checked when looking for a folder's
+// cover image.  This also needs "--loglevel debug".
+//#define DEBUG_COVER_IMAGE
+
 static const QString sLocation = "MythVideo";
 
 namespace
@@ -1426,7 +1434,7 @@ void VideoDialog::fetchVideos()
 QString VideoDialog::RemoteImageCheck(const QString& host, const QString& filename)
 {
     QString result = "";
-#if 0
+#ifdef DEBUG_REMOTE_IMAGE_CHECK
     LOG(VB_GENERAL, LOG_DEBUG, QString("RemoteImageCheck(%1)").arg(filename));
 #endif
 
@@ -1462,7 +1470,7 @@ QString VideoDialog::RemoteImageCheck(const QString& host, const QString& filena
 
             if (!result.isEmpty())
             {
-#if 0
+#ifdef DEBUG_REMOTE_IMAGE_CHECK
                 LOG(VB_GENERAL, LOG_DEBUG,
                     QString("RemoteImageCheck(%1) res :%2: :%3:")
                         .arg(fname).arg(result).arg(dir));
@@ -1506,7 +1514,7 @@ QString VideoDialog::GetCoverImage(MythGenericTree *node)
 
         QString filename = QString("%1/folder").arg(folder_path);
 
-#if 0
+#ifdef DEBUG_COVER_IMAGE
         LOG(VB_GENERAL, LOG_DEBUG,
             QString("GetCoverImage host : %1  prefix : %2 file : %3")
                 .arg(host).arg(prefix).arg(filename));
@@ -1521,7 +1529,7 @@ QString VideoDialog::GetCoverImage(MythGenericTree *node)
         // coverity[auto_causes_copy]
         for (auto imagePath : std::as_const(test_files))
         {
-#if 0
+#ifdef DEBUG_COVER_IMAGE
             LOG(VB_GENERAL, LOG_DEBUG, QString("Cover check :%1 : ").arg(imagePath));
 #endif
 

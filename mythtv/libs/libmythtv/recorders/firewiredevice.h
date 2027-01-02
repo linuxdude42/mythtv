@@ -18,6 +18,10 @@
 #include "libmythtv/mpeg/streamlisteners.h"
 #include "libmythtv/recorders/avcinfo.h"
 
+// Log each step of getting the list of set top boxes.  This also needs
+// "--loglevel debug".
+//#define DEBUG_FIREWIRE_STB_LIST
+
 class TSPacket;
 
 class MTV_PUBLIC FirewireDevice

@@ -64,6 +64,19 @@ extern "C" {
 
 #include "libmythbase/mythlogging.h"
 
+// Log bad headers and incomplete frames when analyzing the audio.
+//#define DEBUG_ANALYZE_AUDIO
+
+// Log the amount of data available when analyzing the video, and any
+// unrecognized headers.  The headers also need IN_DEBUG.
+//#define DEBUG_ANALYZE_VIDEO
+
+// Log how full the buffers are, and how much is read to fill them.
+//#define DEBUG_BUFFER_FILL
+
+// Log each PID or stream ID that is found when scanning the file.
+//#define DEBUG_PID_SCAN
+
 static int replex_all_set(struct replex *rx);
 
 static int replex_check_id(struct replex *rx, uint16_t id)
@@ -359,7 +372,7 @@ static void analyze_audio( pes_in_t *p, struct replex *rx, int len, int num, int
 				}
 				if ((int) aframe->framesize > diff){
 					c += pos+2;
-#if 0
+#ifdef DEBUG_ANALYZE_AUDIO
 					LOG(VB_GENERAL, LOG_ERR,
 					    QString("WRONG HEADER2 %1").arg(diff));
 #endif
@@ -505,7 +518,7 @@ static void analyze_audio( pes_in_t *p, struct replex *rx, int len, int num, int
 			}
 			c += pos;
 			if (c + (int) aframe->framesize > len){
-#if 0
+#ifdef DEBUG_ANALYZE_AUDIO
                                 LOG(VB_GENERAL, LOG_INFO,
 				    QString("SHORT %1").arg(len-c));
 #endif
@@ -558,7 +571,7 @@ static void analyze_video( pes_in_t *p, struct replex *rx, int len)
 #endif
 
 	
-#if 0
+#ifdef DEBUG_ANALYZE_VIDEO
 	LOG(VB_GENERAL, LOG_INFO, QString("len %1  %2").arg(len).arg(off));
 #endif
 	while (c < len){
@@ -851,7 +864,7 @@ static void analyze_video( pes_in_t *p, struct replex *rx, int len)
 			}
 			default:
 #ifdef IN_DEBUG
-#if 0
+#ifdef DEBUG_ANALYZE_VIDEO
 				LOG(VB_GENERAL, LOG_ERR,
 				    QString("other header 0x%1 (%2+%3)")
 				    .arg(head, 2,16,QChar('0')).arg(c).arg(pos));
@@ -1286,7 +1299,7 @@ static int guess_fill( struct replex *rx)
 				fill = ring_free(&rx->ac3rbuffer[i]);
 	}
 
-#if 0
+#ifdef DEBUG_BUFFER_FILL
 	LOG(VB_GENERAL, LOG_INFO,
 	    QString("free %1  %2 %3 %4")
 	    .arg(fill).arg(vavail).arg(aavail).arg(ac3avail));
@@ -1385,7 +1398,7 @@ static void find_all_pids_file(struct replex *rx)
 			if (vp){
 				int old=0;
 				for (j=0; j < vn; j++){
-#if 0
+#ifdef DEBUG_PID_SCAN
 					LOG(VB_GENERAL, LOG_INFO,
 					    QString("%1. %2").arg(j+1).arg(vpid[j]));
 #endif
@@ -1551,7 +1564,7 @@ static void pes_id_out(pes_in_t *p)
 							    9+p->hlength+4+fframe, 
 							    AC3, p->plength+6)) >= 0){
 						rx->scan_found = id;
-#if 0
+#ifdef DEBUG_PID_SCAN
 						LOG(VB_GENERAL, LOG_INFO,
 						    QString("0x%1  0x%2 \n")
 						    .arg(c-9-p->hlength-4, 4,16,QChar('0'))
@@ -1608,7 +1621,7 @@ static void find_pes_ids(struct replex *rx)
 			{
 				int old=0;
 				for (j=0; j < vn; j++){
-#if 0
+#ifdef DEBUG_PID_SCAN
 					LOG(VB_GENERAL, LOG_INFO,
 					    QString("%1. %2").arg(j+1).arg(vpid[j]));
 #endif
@@ -1712,7 +1725,7 @@ static int replex_fill_buffers(struct replex *rx, uint8_t *mbuf)
 
 	if (rx->finish) return 0;
 	fill =  guess_fill(rx);
-#if 0
+#ifdef DEBUG_BUFFER_FILL
 	LOG(VB_GENERAL, LOG_INFO,
 	    QString("trying to fill buffers with %1").arg(fill));
 #endif
@@ -1726,7 +1739,7 @@ static int replex_fill_buffers(struct replex *rx, uint8_t *mbuf)
 			rsize = fill - (fill%188);
 		} else rsize = IN_SIZE;
 		
-#if 0
+#ifdef DEBUG_BUFFER_FILL
 		LOG(VB_GENERAL, LOG_INFO, QString("filling with %1").arg(rsize));
 #endif
 		

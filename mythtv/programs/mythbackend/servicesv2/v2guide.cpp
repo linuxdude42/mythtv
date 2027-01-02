@@ -45,6 +45,9 @@
 #include "v2castMemberList.h"
 #include "v2guide.h"
 
+// The GROUP BY clause for the program guide query.  Nothing uses it.
+//#define UNUSED_GUIDE_GROUP_BY
+
 // Qt6 has made the QFileInfo::QFileInfo(QString) constructor
 // explicit, which means that it is no longer possible to use an
 // initializer list to construct a QFileInfo. Disable that clang-tidy
@@ -135,7 +138,7 @@ V2ProgramGuide *V2Guide::GetProgramGuide( const QDateTime &rawStartTime,
                        "AND program.starttime >= :STARTDATELIMIT "
                        "AND program.manualid = 0"; // Omit 'manual' recordings scheds
 
-#if 0
+#ifdef UNUSED_GUIDE_GROUP_BY
     QString sGroupBy = "program.starttime, channel.channum,"
                        "channel.callsign, program.title";
 #endif

@@ -45,6 +45,9 @@
 
 #include "libmythbase/mythlogging.h"
 
+// Log the SCR, PTS and DTS of each video packet.
+//#define DEBUG_TS_TIMESTAMPS
+
 uint16_t get_pid(const uint8_t *pid)
 {
 	uint16_t pp = 0;
@@ -257,7 +260,7 @@ int write_video_ts(uint64_t vpts, uint64_t vdts, uint64_t SCR, uint8_t *buf,
 		length = TS_SIZE;
 	}
 	if(ptsdts) {
-#if 0
+#ifdef DEBUG_TS_TIMESTAMPS
 	LOG(VB_GENERAL, LOG_INFO, QString("SCR: %1 PTS: %2 DTS: %3")
 	    .arg(SCR  / 27000000.0, 0,'f')
 	    .arg(vpts / 27000000.0, 0,'f')

@@ -20,6 +20,9 @@
 
 #define LOC QString("PreviewQueue: ")
 
+// Log all of the information used to decide if a new preview image is needed.
+//#define DEBUG_PREVIEW_STATUS
+
 PreviewGeneratorQueue *PreviewGeneratorQueue::s_pgq = nullptr;
 
 /**
@@ -508,7 +511,7 @@ QString PreviewGeneratorQueue::GeneratePreviewImage(
 
         bool preview_exists = previewLastModified.isValid();
 
-#if 0
+#ifdef DEBUG_PREVIEW_STATUS
         QString alttext = (bookmark_ts.isValid()) ? QString() :
             QString("\n\t\t\tcmp_ts:               %1")
             .arg(cmp_ts.toString(Qt::ISODate));

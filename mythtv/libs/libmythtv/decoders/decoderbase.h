@@ -15,6 +15,10 @@ using namespace std::chrono_literals;
 #include "libmythtv/programinfo.h"
 #include "libmythtv/remoteencoder.h"
 
+// Log how the position map is created, and the time taken to save it.  This
+// also needs "-v playback --loglevel debug".
+//#define DEBUG_POSITION_MAP
+
 class TeletextViewer;
 class MythPlayer;
 class AudioPlayer;

@@ -57,6 +57,14 @@
 #include "globalsettings.h"
 #include "playbackbox.h"
 
+// A setting for the amount of free disk space needed to start a new
+// recording.  The strings are no longer translated.
+//#define MIN_RECORD_DISK_THRESHOLD
+
+// A setting for the type of VBI data to decode during playback, overriding
+// the value from mythtv-setup.
+//#define DECODE_VBI_FORMAT
+
 static HostSpinBoxSetting *AudioReadAhead()
 // was previously *DecodeExtraAudio()
 {
@@ -600,7 +608,7 @@ static GlobalSpinBoxSetting *AutoExpireLiveTVMaxAge()
     return bs;
 };
 
-#if 0
+#ifdef MIN_RECORD_DISK_THRESHOLD
 // Translations have been removed, please put back if reactivated...
 static GlobalSpinBoxSetting *MinRecordDiskThreshold()
 {
@@ -1586,7 +1594,7 @@ static HostComboBoxSetting *MenuTheme()
     return gc;
 }
 
-#if 0
+#ifdef DECODE_VBI_FORMAT
 static HostComboBoxSetting *DecodeVBIFormat()
 {
     QString beVBI = gCoreContext->GetSetting("VbiFormat");
@@ -3022,7 +3030,7 @@ static HostCheckBoxSetting *BrowseChannelGroup()
     return gc;
 }
 
-#if 0
+#ifdef ENABLE_CASE_SENSITIVE_SORT
 static GlobalCheckBoxSetting *SortCaseSensitive()
 {
     auto *gc = new GlobalCheckBoxSetting("SortCaseSensitive");
@@ -4280,7 +4288,7 @@ MainGeneralSettings::MainGeneralSettings()
 
     auto sh = getMythSortHelper();
     if (sh->hasPrefixes()) {
-#if 0
+#ifdef ENABLE_CASE_SENSITIVE_SORT
         // Last minute change.  QStringRef::localeAwareCompare appears to
         // always do case insensitive sorting, so there's no point in
         // presenting this option to a user.

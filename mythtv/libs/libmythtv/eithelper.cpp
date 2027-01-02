@@ -22,6 +22,10 @@
 #include "programinfo.h" // for subtitle types and audio and video properties
 #include "scheduledrecording.h"  // for ScheduledRecording
 
+// Set the category type from the content descriptor.  There is no category
+// type in the DVB EIT.
+//#define DVB_EIT_CATEGORY_TYPE
+
 const uint EITHelper::kMaxQueueSize   = 10000;
 
 EITCache *EITHelper::s_eitCache = new EITCache();
@@ -564,7 +568,7 @@ void EITHelper::AddEIT(const DVBEventInformationTable *eit)
                 if (content.IsValid())
                 {
                     category      = content.GetDescription(0);
-#if 0 /* there is no category_type in DVB EIT */
+#ifdef DVB_EIT_CATEGORY_TYPE /* there is no category_type in DVB EIT */
                     category_type = content.GetMythCategory(0);
 #endif
                 }

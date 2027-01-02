@@ -96,6 +96,10 @@
 #include "mthread.h"
 #include "mythdb.h"
 
+// Add a function that logs the address of every thread in a set.  Calls to it
+// must be added wherever they are needed.
+//#define DEBUG_THREAD_SETS
+
 using MPoolEntry = QPair<QRunnable*,QString>;
 using MPoolQueue = QList<MPoolEntry>;
 using MPoolQueues = QMap<int, MPoolQueue>;
@@ -543,7 +547,7 @@ void MThreadPool::ReleaseThread(void)
         m_priv->m_reserveThread--;
 }
 
-#if 0
+#ifdef DEBUG_THREAD_SETS
 static void print_set(QString title, QSet<MPoolThread*> set)
 {
     LOG(VB_GENERAL, LOG_INFO, title);

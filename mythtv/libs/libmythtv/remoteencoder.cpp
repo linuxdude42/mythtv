@@ -14,6 +14,10 @@
 
 #define LOC QString("RemoteEncoder(%1): ").arg(m_recordernum)
 
+// Log the signal lock timeout for each input.  This also needs
+// "-v playback --loglevel debug".
+//#define DEBUG_SIGNAL_LOCK_TIMEOUT
+
 static constexpr std::chrono::milliseconds MAX_SIZE_CHECK { 500ms };
 
 RemoteEncoder::~RemoteEncoder()
@@ -527,7 +531,7 @@ uint RemoteEncoder::GetSignalLockTimeout(const QString& input)
              SignalMonitor::IsRequired(query.value(1).toString()))
         timeout = std::max(query.value(0).toInt(), 500);
 
-#if 0
+#ifdef DEBUG_SIGNAL_LOCK_TIMEOUT
     LOG(VB_PLAYBACK, LOG_DEBUG, "RemoteEncoder: " +
         QString("GetSignalLockTimeout(%1): Set lock timeout to %2 ms")
             .arg(cardid).arg(timeout));

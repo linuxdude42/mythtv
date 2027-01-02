@@ -18,6 +18,11 @@
 #include "tablestatus.h"
 #include "tspacket.h"
 
+// Log the progress of testing whether programs are encrypted, including each
+// PID that is monitored and the status of each packet.  This also needs
+// "-v record --loglevel debug".
+//#define DEBUG_ENCRYPTION_TEST
+
 class EITHelper;
 class PSIPTable;
 

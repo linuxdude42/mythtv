@@ -54,7 +54,7 @@ void MythSortHelper::MythSortHelperCommon(void)
 MythSortHelper::MythSortHelper()
 {
     if (gCoreContext) {
-#if 0
+#ifdef ENABLE_CASE_SENSITIVE_SORT
         // Last minute change.  QStringRef::localeAwareCompare appears to
         // always do case insensitive sorting, so there's no point in
         // presenting this option to a user.

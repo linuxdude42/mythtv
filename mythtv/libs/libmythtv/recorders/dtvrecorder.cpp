@@ -41,6 +41,14 @@
     QString("DTVRec[%1]: ").arg(m_tvrec->GetInputId()) : \
     QString("DTVRec(0x%1): ").arg(intptr_t(this),0,16))
 
+// Log the fields of each MPEG-2 picture coding extension.  This also needs
+// "-v record --loglevel debug".
+//#define DEBUG_PICTURE_CODING_EXTENSION
+
+// Log the amount of data that is saved in the payload buffer when looking for
+// keyframes in a program stream.  This also needs "--loglevel debug".
+//#define DEBUG_PS_KEYFRAMES
+
 const uint DTVRecorder::kMaxKeyFrameDistance = 80;
 
 /** \class DTVRecorder
@@ -501,7 +509,7 @@ bool DTVRecorder::FindMPEG2Keyframes(const TSPacket* tspacket)
                         int top_field_first = bufptr[3] & (1 << 7);
                         int repeat_first_field = bufptr[3] & (1 << 1);
                         int progressive_frame = bufptr[4] & (1 << 7);
-#if 0
+#ifdef DEBUG_PICTURE_CODING_EXTENSION
                         LOG(VB_RECORD, LOG_DEBUG, LOC +
                             QString("picture_coding_extension(): (m_progressiveSequence: %1) picture_structure: %2 top_field_first: %3 repeat_first_field: %4 progressive_frame: %5")
                             .arg(QString::number(m_progressiveSequence , 2),
@@ -1321,7 +1329,7 @@ void DTVRecorder::FindPSKeyFrames(const uint8_t *buffer, uint len)
     uint64_t rem = (bufend - bufstart);
     m_payloadBuffer.resize(idx + rem);
     memcpy(&m_payloadBuffer[idx], bufstart, rem);
-#if 0
+#ifdef DEBUG_PS_KEYFRAMES
     LOG(VB_GENERAL, LOG_DEBUG, LOC +
         QString("idx: %1, rem: %2").arg(idx).arg(rem));
 #endif

@@ -19,6 +19,10 @@
 
 #include "taskqueue.h"
 
+// Log when the SSDP cache is destroyed.  This causes crashes.  This also
+// needs "-v upnp --loglevel debug".
+//#define DEBUG_SSDP_CACHE_DTOR
+
 SSDPCache* SSDPCache::g_pSSDPCache = nullptr;
 
 int SSDPCacheEntries::g_nAllocated = 0;       // Debugging only
@@ -303,7 +307,7 @@ SSDPCache::SSDPCache()
 SSDPCache::~SSDPCache()
 {
     // FIXME: Using this causes crashes
-#if 0
+#ifdef DEBUG_SSDP_CACHE_DTOR
     LOG(VB_UPNP, LOG_DEBUG, "SSDPCache - Destructor");
 #endif
 

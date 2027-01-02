@@ -25,6 +25,10 @@
 
 #define LOC      QString("MythUITextEdit: ")
 
+// Print the state of the input method, and the text it provides, for each
+// input method event.
+//#define DEBUG_INPUT_METHOD
+
 MythUITextEdit::MythUITextEdit(MythUIType *parent, const QString &name)
     : MythUIType(parent, name),
       m_message("")
@@ -429,7 +433,7 @@ bool MythUITextEdit::inputMethodEvent(QInputMethodEvent *event)
         m_isIMEinput = true;
         m_messageBak = m_message;
     }
-#if 0
+#ifdef DEBUG_INPUT_METHOD
     printf("IME: %s->%s PREEDIT=\"%s\" COMMIT=\"%s\"\n"
            , (_bak) ? "ON" : "OFF"
            , (m_isIMEinput) ? "ON" : "OFF"

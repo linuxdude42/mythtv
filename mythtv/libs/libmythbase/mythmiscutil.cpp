@@ -56,6 +56,14 @@
 #include "filesysteminfo.h"
 #include "mythsystemlegacy.h"
 
+// Log the arguments to getSymlinkTarget(), each of the intermediate links,
+// and the result.  This also needs "--loglevel debug".
+//#define DEBUG_SYMLINK_TARGET
+
+// Log the proxy that will be used.  WARNING: This includes the user name and
+// password for the proxy.  This also needs "-v network --loglevel debug".
+//#define DEBUG_HTTP_PROXY
+
 
 /**
  *  \brief Returns uptime statistics.
@@ -500,7 +508,7 @@ QString getSymlinkTarget(const QString &start_file,
                          QStringList   *intermediaries,
                          unsigned       maxLinks)
 {
-#if 0
+#ifdef DEBUG_SYMLINK_TARGET
     LOG(VB_GENERAL, LOG_DEBUG,
             QString("getSymlinkTarget('%1', 0x%2, %3)")
             .arg(start_file).arg((uint64_t)intermediaries,0,16)
@@ -530,7 +538,7 @@ QString getSymlinkTarget(const QString &start_file,
         fi = QFileInfo(cur_file);
     }
 
-#if 0
+#ifdef DEBUG_SYMLINK_TARGET
     if (intermediaries)
     {
         for (uint i = 0; i < intermediaries->size(); i++)
@@ -895,7 +903,7 @@ void setHttpProxy(void)
                 "\n\t\t\tPlease check HTTP_PROXY environment variable!");
         }
 
-#if 0
+#ifdef DEBUG_HTTP_PROXY
         LOG(VB_NETWORK, LOG_DEBUG, LOC + QString("using http://%1:%2@%3:%4")
                 .arg(url.userName()).arg(url.password())
                 .arg(host).arg(port));

@@ -33,6 +33,10 @@
 #include "mpeg2_internal.h"
 #include "mmx.h"
 
+// C versions of the row and column IDCT.  These are only here to document the
+// MMXEXT and MMX versions.
+//#define IDCT_C_REFERENCE
+
 #define ROW_SHIFT 15
 #define COL_SHIFT 6
 
@@ -46,10 +50,10 @@
 #define H(x) ((ptrdiff_t)4 * (x))
 #define R(x) ((ptrdiff_t)8 * (x))
 
-#if 0
+#ifdef IDCT_C_REFERENCE
 /* C row IDCT - its just here to document the MMXEXT and MMX versions */
-static inline void idct_row (int16_t * row, int offset,
-			     int16_t * table, int32_t * rounder)
+static inline void c_idct_row (int16_t * row, int offset,
+			       int16_t * table, int32_t * rounder)
 {
     int C1, C2, C3, C4, C5, C6, C7;
     int a0, a1, a2, a3, b0, b1, b2, b3;
@@ -335,10 +339,16 @@ static inline void mmx_row_mid (int16_t * const row, const int store,
 }
 
 
-#if 0
+#ifdef IDCT_C_REFERENCE
 /* C column IDCT - its just here to document the MMXEXT and MMX versions */
-static inline void idct_col (int16_t * col, int offset)
+static inline void c_idct_col (int16_t * col, int offset)
 {
+/* the same constants as the MMX version */
+#define T1 13036
+#define T2 27146
+#define T3 43790
+#define C4 23170
+
 /* multiplication - as implemented on mmx */
 #define F(c,x) (((c) * (x)) >> 16)
 

@@ -19,6 +19,9 @@
 
 #include "blockingtcpsocket.h"
 
+// Only log the response to an event notification if it was successful.
+//#define LOG_ONLY_SUCCESSFUL_NOTIFY
+
 /////////////////////////////////////////////////////////////////////////////
 /////////////////////////////////////////////////////////////////////////////
 //
@@ -65,7 +68,7 @@ void UPnpEventTask::Execute( TaskQueue * /*pQueue*/ )
 
         if ( sResponseLine.length() > 0)
         {
-#if 0
+#ifdef LOG_ONLY_SUCCESSFUL_NOTIFY
             if (sResponseLine.contains("200 OK"))
             {
 #endif
@@ -74,7 +77,7 @@ void UPnpEventTask::Execute( TaskQueue * /*pQueue*/ )
                             "%1:%2 returned %3.")
                     .arg(m_peerAddress.toString()) .arg(m_nPeerPort)
                     .arg(sResponseLine));
-#if 0
+#ifdef LOG_ONLY_SUCCESSFUL_NOTIFY
             }
 #endif
         }
