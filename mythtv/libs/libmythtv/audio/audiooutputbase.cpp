@@ -890,6 +890,8 @@ void AudioOutputBase::Reconfigure(const AudioSettings &orig_settings)
                          samplerate_tmp, channels_tmp);
         general_deps = m_sampleRate == samplerate_tmp && m_channels == channels_tmp;
         general_deps &= m_format == m_outputFormat && m_format == FORMAT_S16;
+        // Some outputs negotiate the codec in addition to the carrier format.
+        general_deps &= settings.m_codec == m_codec;
     }
     else
     {
