@@ -84,6 +84,9 @@ class MTV_PUBLIC AudioOutput : public VolumeBase, public MythObservable
     // reconfigure sound out for new params
     virtual void Reconfigure(const AudioSettings &settings) = 0;
     bool isConfigured() const { return m_isConfigured; };
+    // Called by the producer at a packet boundary. True means that the
+    // producer must re-evaluate its format and reconfigure the output.
+    virtual bool RefreshCapabilities(void) { return false; }
 
     virtual void SetStretchFactor(float factor);
     virtual float GetStretchFactor(void) const { return 1.0F; }

@@ -124,6 +124,15 @@ void CdDecoder::stop()
 // private
 void CdDecoder::writeBlock()
 {
+    if (output()->RefreshCapabilities())
+    {
+        auto timecode = output()->GetAudiotime() + output()->GetAudioBufferedTime();
+        const AudioSettings settings(FORMAT_S16, m_chan,
+                                     AV_CODEC_ID_PCM_S16LE, m_freq, false);
+        output()->Reconfigure(settings);
+        output()->SetTimecode(timecode);
+        output()->SetSourceBitrate(m_freq * m_chan * 16);
+    }
     while (m_seekTime <= +0.)
     {
         if(output()->AddFrames(m_outputBuf, m_bksFrames, -1ms))

@@ -501,6 +501,18 @@ void avfDecoder::run()
                 if (data_size <= 0)
                     continue;
 
+                if (output()->RefreshCapabilities())
+                {
+                    auto timecode = output()->GetAudiotime() + output()->GetAudioBufferedTime();
+                    const AudioSettings settings(
+                        AudioOutputSettings::AVSampleFormatToFormat(m_audioDec->sample_fmt,
+                                                                     m_audioDec->bits_per_raw_sample),
+                        m_audioDec->ch_layout.nb_channels, m_audioDec->codec_id,
+                        m_audioDec->sample_rate, false);
+                    output()->Reconfigure(settings);
+                    output()->SetTimecode(timecode);
+                    output()->SetSourceBitrate(m_audioDec->bit_rate);
+                }
                 output()->AddData(m_outputBuffer, data_size, -1ms, 0);
             }
 

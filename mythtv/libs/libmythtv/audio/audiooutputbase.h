@@ -123,6 +123,9 @@ class AudioOutputBase : public AudioOutput, public MThread
 
     // Following function must be called from subclass constructor
     void InitSettings(const AudioSettings &settings);
+    // Replace already-cleaned capabilities, on the audio producer's thread.
+    void UpdateOutputSettings(const AudioOutputSettings &main,
+                              const AudioOutputSettings &digital);
 
     // You need to implement the following functions
     virtual bool OpenDevice(void) = 0;
@@ -232,6 +235,8 @@ class AudioOutputBase : public AudioOutput, public MThread
     int               m_sourceChannels            {-1};
     int               m_sourceBytesPerFrame       {0};
     bool              m_upmixDefault              {false};
+    bool              m_wantUpmix                 {false};
+    bool              m_capabilitiesChanged       {false};
     bool              m_needsUpmix                {false};
     bool              m_needsDownmix              {false};
     int               m_surroundMode              {QUALITY_LOW};

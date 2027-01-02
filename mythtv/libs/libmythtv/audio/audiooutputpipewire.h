@@ -24,6 +24,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <future>
 #include <map>
 #include <set>
 #include <vector>
@@ -75,6 +76,8 @@ class AudioOutputPipeWire : public AudioOutputBase
     bool CanPassthrough(int samplerate, int channels,
                         AVCodecID codec, int profile) const override; // AudioOutputBase
     void Drain(void) override; // AudioOutputBase
+    bool RefreshCapabilities(void) override; // AudioOutput
+    void Reconfigure(const AudioSettings &settings) override; // AudioOutputBase
 
   protected:
     int GetVolumeChannel(int channel) const override; // VolumeBase
@@ -92,6 +95,25 @@ class AudioOutputPipeWire : public AudioOutputBase
     using clock = std::chrono::steady_clock;
 
     static constexpr int kMaxChannels { 8 };
+
+    struct Capabilities
+    {
+        bool m_valid {false}; // the server answered
+        bool m_available {false};
+        QString m_name;
+        QString m_target; // an explicit desktop routing override
+        int m_channels {2};
+        unsigned int m_features {FEATURE_NONE};
+        std::map<unsigned int,std::set<int>> m_rates;
+        bool operator==(const Capabilities&) const = default;
+    };
+    using CapabilityList = std::array<Capabilities,2>;
+    static CapabilityList ScanCapabilities(const QString &main, const QString &digital,
+                                           uint32_t streamNode, bool streamDigital,
+                                           const std::array<QString,2> &routes);
+    static AudioOutputSettings MakeSettings(const Capabilities &caps);
+    static void CleanSettings(AudioOutputSettings &settings, const Capabilities &caps);
+    bool ApplyCapabilities(const CapabilityList &caps);
 
     static QString TargetName(const QString &device);
     bool IsDigital(void) const { return m_passthru || m_enc; }
@@ -122,9 +144,17 @@ class AudioOutputPipeWire : public AudioOutputBase
     pw_stream                  *m_stream          {nullptr};
     std::atomic<pw_stream_state> m_state          {PW_STREAM_STATE_UNCONNECTED};
 
-    // Features that can be used on the main and the digital device
-    std::array<unsigned int,2>  m_deviceFeatures  {};
-    std::array<std::map<unsigned int,std::set<int>>,2> m_deviceRates {};
+    // Only the producer updates capabilities. The snapshot is obtained
+    // independently of the playback stream and never on its realtime thread.
+    CapabilityList              m_capabilities {};
+    std::future<CapabilityList> m_capabilityQuery;
+    clock::time_point           m_nextCapabilityQuery {};
+    uint32_t                    m_queryStreamNode {PW_ID_ANY};
+    bool                        m_customSettings {false};
+    bool                        m_refreshPending {false};
+    std::atomic<uint32_t>       m_streamNode {PW_ID_ANY};
+    // Protected by the PipeWire thread-loop lock while a stream exists.
+    std::array<QString,2>       m_routingOverride {};
 
     /// Mute here, because the session manager saves a stream's mute control
     /// and would mute the next stream too.

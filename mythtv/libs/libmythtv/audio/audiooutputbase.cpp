@@ -451,13 +451,34 @@ void AudioOutputBase::InitSettings(const AudioSettings &settings)
                        m_outputSettingsDigital->BestSupportedChannels());
     m_configuredChannels = m_maxChannels;
 
-    m_upmixDefault = m_maxChannels > 2 ?
-        gCoreContext->GetBoolSetting("AudioDefaultUpmix", false) :
-        false;
+    m_wantUpmix = gCoreContext->GetBoolSetting("AudioDefaultUpmix", false);
+    m_upmixDefault = m_maxChannels > 2 && m_wantUpmix;
     if (settings.m_upmixer == 1) // music, upmixer off
-        m_upmixDefault = false;
+        m_upmixDefault = m_wantUpmix = false;
     else if (settings.m_upmixer == 2) // music, upmixer on
-        m_upmixDefault = true;
+        m_upmixDefault = m_wantUpmix = true;
+}
+
+void AudioOutputBase::UpdateOutputSettings(const AudioOutputSettings &main,
+                                           const AudioOutputSettings &digital)
+{
+    // Keep the cached objects (and the shared main/digital pointers) intact.
+    *m_outputSettingsRaw = main;
+    *m_outputSettings = main;
+    m_outputSettings->GetUsers();
+    if (m_discreteDigital)
+    {
+        *m_outputSettingsDigitalRaw = digital;
+        *m_outputSettingsDigital = digital;
+        m_outputSettingsDigital->GetUsers();
+    }
+    // Let the driver apply additional restrictions to the user settings.
+    GetOutputSettingsUsers(false);
+    GetOutputSettingsUsers(true);
+    m_maxChannels = std::max(m_outputSettings->BestSupportedChannels(),
+                             m_outputSettingsDigital->BestSupportedChannels());
+    m_upmixDefault = m_maxChannels > 2 && m_wantUpmix;
+    m_capabilitiesChanged = true;
 }
 
 /**
@@ -704,6 +725,7 @@ bool AudioOutputBase::ToggleUpmix(void)
         return false;
 
     m_upmixDefault = !m_upmixDefault;
+    m_wantUpmix = m_upmixDefault;
 
     const AudioSettings settings(m_format, m_sourceChannels, m_codec,
                                  m_sourceSampleRate,
@@ -907,7 +929,7 @@ void AudioOutputBase::Reconfigure(const AudioSettings &orig_settings)
         lneeds_upmix == m_needsUpmix && lreenc == m_reEnc &&
         lneeds_downmix == m_needsDownmix;
 
-    if (general_deps && m_isConfigured)
+    if (general_deps && m_isConfigured && !m_capabilitiesChanged)
     {
         LOG(VB_AUDIO, LOG_INFO, LOC + "Reconfigure(): No change -> exiting");
         // if passthrough, source channels may have changed
@@ -916,6 +938,7 @@ void AudioOutputBase::Reconfigure(const AudioSettings &orig_settings)
     }
 
     m_isConfigured = false;
+    m_capabilitiesChanged = false;
     KillAudio();
 
     QMutexLocker lock(&m_audioBufLock);

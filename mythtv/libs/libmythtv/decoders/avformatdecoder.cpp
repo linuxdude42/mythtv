@@ -4632,6 +4632,15 @@ bool AvFormatDecoder::ProcessAudioPacket(AVCodecContext* context, AVStream *curs
         m_avCodecLock.lock();
         data_size = 0;
 
+        // Re-negotiate before producing the next packet, not from a device
+        // callback or the audio output thread.
+        AudioOutput *audioOutput = m_audio->GetAudioOutput();
+        if (audioOutput && audioOutput->RefreshCapabilities())
+        {
+            QMutexLocker locker(&m_trackLock);
+            SetupAudioStream(true);
+        }
+
         // Check if the number of channels or sampling rate have changed
         if (context->sample_rate != m_audioOut.m_sampleRate ||
             context->ch_layout.nb_channels    != m_audioOut.m_channels ||
@@ -5283,7 +5292,7 @@ bool AvFormatDecoder::DoPassThrough(const AVCodecParameters *par, bool withProfi
  *
  *  \return true if audio changed, false otherwise
  */
-bool AvFormatDecoder::SetupAudioStream(void)
+bool AvFormatDecoder::SetupAudioStream(bool force)
 {
     AudioInfo info; // no_audio
     AVStream *curstream = nullptr;
@@ -5346,7 +5355,7 @@ bool AvFormatDecoder::SetupAudioStream(void)
     info = AudioInfo(ctx->codec_id, fmt, ctx->sample_rate,
                      requested_channels, using_passthru, ctx->ch_layout.nb_channels,
                      ctx->codec_id == AV_CODEC_ID_DTS ? ctx->profile : 0);
-    if (info == m_audioIn)
+    if (!force && info == m_audioIn)
         return false;
 
     LOG(VB_AUDIO, LOG_INFO, LOC + "Initializing audio parms from " +

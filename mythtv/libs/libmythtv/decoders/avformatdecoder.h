@@ -210,7 +210,7 @@ class AvFormatDecoder : public DecoderBase
 
     inline bool DecoderWillDownmix(const AVCodecContext *ctx);
     bool DoPassThrough(const AVCodecParameters *par, bool withProfile=true);
-    bool SetupAudioStream(void);
+    bool SetupAudioStream(bool force = false);
     void SetupAudioStreamSubIndexes(int streamIndex);
     void RemoveAudioStreams();
 

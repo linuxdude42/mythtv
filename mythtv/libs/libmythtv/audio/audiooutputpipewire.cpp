@@ -53,6 +53,7 @@ static constexpr std::chrono::nanoseconds  kServerTimeout {    2s };
 /// Playback has stopped if nothing is taken from the ring buffer for this long
 static constexpr std::chrono::milliseconds kStallTime     { 500ms };
 static constexpr std::chrono::seconds      kReconnectTime {    5s };
+static constexpr std::chrono::seconds      kCapabilityInterval { 2s };
 
 static constexpr unsigned int kCodecFeatures
     { FEATURE_AC3 | FEATURE_DTS | FEATURE_EAC3 | FEATURE_TRUEHD | FEATURE_DTSHD };
@@ -73,6 +74,8 @@ namespace {
 
 struct Sink
 {
+    uint32_t     m_id {PW_ID_ANY};
+    QString      m_serial;
     QString      m_name;
     QString      m_desc;
     bool         m_remote   {false};
@@ -92,7 +95,7 @@ struct Sink
 class SinkList
 {
   public:
-    SinkList();
+    explicit SinkList(uint32_t streamNode = PW_ID_ANY);
     ~SinkList();
     SinkList(const SinkList &) = delete;
     SinkList &operator=(const SinkList &) = delete;
@@ -101,6 +104,9 @@ class SinkList
     const std::vector<std::unique_ptr<Sink>>& Sinks(void) const { return m_sinks; }
     const Sink *Find(const QString &name) const;
     const Sink *Default(void) const { return Find(m_default); }
+    const Sink *StreamTarget(void) const;
+    bool HasStreamTarget(void) const
+        { return !m_targetObject.isEmpty() || !m_targetNode.isEmpty(); }
 
   private:
     void Query(void);
@@ -130,10 +136,13 @@ class SinkList
     int           m_syncsNeeded      {2};
     bool          m_valid            {false};
     QString       m_default;
+    uint32_t      m_streamNode {PW_ID_ANY};
+    QString       m_targetObject;
+    QString       m_targetNode;
     std::vector<std::unique_ptr<Sink>> m_sinks;
 };
 
-SinkList::SinkList()
+SinkList::SinkList(uint32_t streamNode) : m_streamNode(streamNode)
 {
     InitPipeWire();
     Query();
@@ -176,18 +185,19 @@ void SinkList::Query()
     pw_registry_add_listener(m_registry, &m_registryListener, &s_registryEvents, this);
 
     m_timer = pw_loop_add_timer(loop, Timeout, this);
-    if (m_timer)
-    {
-        timespec timeout {};
-        timeout.tv_sec = std::chrono::duration_cast<std::chrono::seconds>(kServerTimeout).count();
-        pw_loop_update_timer(loop, m_timer, &timeout, nullptr, false);
-    }
+    if (!m_timer)
+        return;
+    timespec timeout {};
+    timeout.tv_sec = std::chrono::duration_cast<std::chrono::seconds>(kServerTimeout).count();
+    if (pw_loop_update_timer(loop, m_timer, &timeout, nullptr, false) < 0)
+        return;
 
     // The server answers requests in order.  The first sync is finished when
     // all of the objects are known, and the second when all of the questions
     // asked about those objects have been answered.
     m_pending = pw_core_sync(m_core, PW_ID_CORE, 0);
-    pw_main_loop_run(m_loop);
+    if (m_pending >= 0)
+        pw_main_loop_run(m_loop);
 }
 
 SinkList::~SinkList()
@@ -323,6 +333,8 @@ void SinkList::RegistryGlobal(void *arg, uint32_t id, uint32_t /*permissions*/,
     const char *desc = spa_dict_lookup(props, PW_KEY_NODE_DESCRIPTION);
 
     auto sink = std::make_unique<Sink>();
+    sink->m_id = id;
+    sink->m_serial = QString::fromUtf8(spa_dict_lookup(props, PW_KEY_OBJECT_SERIAL));
     sink->m_name = QString::fromUtf8(name);
     sink->m_desc = QString::fromUtf8(desc ? desc : name);
     sink->m_proxy = static_cast<pw_proxy*>(
@@ -436,16 +448,37 @@ void SinkList::NodeParam(void *arg, int /*seq*/, uint32_t id, uint32_t /*index*/
     }
 }
 
-int SinkList::MetadataProperty(void *arg, uint32_t /*subject*/, const char *key,
+int SinkList::MetadataProperty(void *arg, uint32_t subject, const char *key,
                                const char */*type*/, const char *value)
 {
     auto *list = static_cast<SinkList*>(arg);
-    if (value && spa_streq(key, "default.audio.sink"))
+    if (subject == PW_ID_CORE && spa_streq(key, "default.audio.sink"))
     {
         list->m_default = QJsonDocument::fromJson(QByteArray(value)).object()
             .value("name").toString();
     }
+    else if (subject == list->m_streamNode)
+    {
+        if (spa_streq(key, "target.object"))
+            list->m_targetObject = QString::fromUtf8(value);
+        else if (spa_streq(key, "target.node"))
+            list->m_targetNode = QString::fromUtf8(value);
+    }
     return 0;
+}
+
+const Sink *SinkList::StreamTarget() const
+{
+    // WirePlumber uses an object serial for target.object and a global ID
+    // for the older target.node key. Both can also specify a node name.
+    const bool serial = !m_targetObject.isEmpty();
+    const QString target = serial ? m_targetObject : m_targetNode;
+    if (target.isEmpty() || target == "-1")
+        return nullptr;
+    auto it = std::ranges::find_if(m_sinks, [&](const auto &sink)
+        { return sink->m_name == target ||
+                 (serial ? sink->m_serial : QString::number(sink->m_id)) == target; });
+    return it == m_sinks.end() ? nullptr : it->get();
 }
 
 } // namespace
@@ -471,6 +504,7 @@ AudioOutputPipeWire::AudioOutputPipeWire(const AudioSettings &settings) :
     AudioOutputBase(settings)
 {
     InitPipeWire();
+    m_customSettings = settings.m_custom != nullptr;
     m_volumes.fill(100);
 
     if (m_passthruDevice.startsWith(kPrefix) && m_passthruDevice != m_mainDevice)
@@ -513,56 +547,183 @@ QString AudioOutputPipeWire::Target(void) const
     return TargetName(IsDigital() ? m_passthruDevice : m_mainDevice);
 }
 
+AudioOutputPipeWire::CapabilityList AudioOutputPipeWire::ScanCapabilities(
+    const QString &main, const QString &digital, uint32_t streamNode, bool streamDigital,
+    const std::array<QString,2> &routes)
+{
+    SinkList list(streamNode);
+    CapabilityList result;
+    if (!list.IsValid())
+        return result;
+
+    for (size_t i = 0; i < result.size(); ++i)
+    {
+        const QString &name = i == 0 ? main : digital;
+        auto &caps = result[i];
+        const Sink *sink = name.isEmpty() ? list.Default() : list.Find(name);
+        if (name.isEmpty())
+        {
+            // A move requested by the desktop overrides the default target.
+            // A re-created stream has no target metadata initially, so carry
+            // forward the explicit route as long as that device still exists.
+            const Sink *target = i == static_cast<size_t>(streamDigital) &&
+                list.HasStreamTarget() ? list.StreamTarget() : list.Find(routes[i]);
+            if (target)
+            {
+                caps.m_target = target->m_name;
+                sink = target;
+            }
+        }
+        caps.m_valid = true;
+        caps.m_available = sink != nullptr;
+        caps.m_name = sink ? sink->m_name : name;
+        if (sink)
+        {
+            caps.m_channels = std::clamp(sink->m_channels, 2, kMaxChannels);
+            caps.m_features = sink->m_features;
+            caps.m_rates = sink->m_rates;
+        }
+    }
+    return result;
+}
+
+AudioOutputSettings AudioOutputPipeWire::MakeSettings(const Capabilities &caps)
+{
+    AudioOutputSettings settings;
+
+    // PipeWire converts PCM to the rate and format used by the device.
+    for (int rate = settings.GetNextRate(); rate != 0; rate = settings.GetNextRate())
+        settings.AddSupportedRate(rate);
+    for (AudioFormat fmt = settings.GetNextFormat(); fmt != FORMAT_NONE;
+         fmt = settings.GetNextFormat())
+    {
+        if (fmt != FORMAT_S24)
+            settings.AddSupportedFormat(fmt);
+    }
+    for (int i = 2; i <= caps.m_channels; i++)
+        settings.AddSupportedChannels(i);
+    if (caps.m_features != 0)
+        settings.setPassthrough(1);
+    return settings;
+}
+
+void AudioOutputPipeWire::CleanSettings(AudioOutputSettings &settings,
+                                       const Capabilities &caps)
+{
+    if (!settings.IsInvalid())
+    {
+        settings.setFeature(false, static_cast<int>(kCodecFeatures));
+        settings.setFeature(caps.m_features);
+    }
+}
+
 AudioOutputSettings* AudioOutputPipeWire::GetOutputSettings(bool digital)
 {
-    QString name = TargetName(digital ? m_passthruDevice : m_mainDevice);
-    m_deviceFeatures[digital ? 1 : 0] = FEATURE_NONE;
-    m_deviceRates[digital ? 1 : 0].clear();
-
-    SinkList list;
-    if (!list.IsValid())
-    {
-        LOG(VB_GENERAL, LOG_ERR, LOC + "Can't get the outputs from the PipeWire server");
+    size_t index = digital ? 1 : 0;
+    QString main = TargetName(m_mainDevice);
+    QString passthru = TargetName(m_passthruDevice);
+    auto caps = ScanCapabilities(main, passthru, PW_ID_ANY, false, {});
+    m_capabilities[index] = caps[index];
+    if (!m_discreteDigital)
+        m_capabilities[1] = m_capabilities[0];
+    if (!caps[index].m_valid)
         return nullptr;
-    }
-    const Sink *sink = name.isEmpty() ? list.Default() : list.Find(name);
-    if (!sink && !name.isEmpty())
-    {
-        LOG(VB_GENERAL, LOG_ERR, LOC + QString("Output '%1' not found").arg(name));
+    // Keep reporting absent devices as unavailable in the setup screens,
+    // but allow playback to wait for a device that has not appeared yet.
+    if (!(digital ? passthru : main).isEmpty() && !caps[index].m_available &&
+        m_source == AUDIOOUTPUT_UNKNOWN)
         return nullptr;
-    }
+    return new AudioOutputSettings(MakeSettings(caps[index]));
+}
 
-    auto *settings = new AudioOutputSettings();
+bool AudioOutputPipeWire::ApplyCapabilities(const CapabilityList &caps)
+{
+    if (!caps[0].m_valid)
+        return false; // leave the last known settings intact on server failure
+    CapabilityList next = caps;
+    if (!m_discreteDigital)
+        next[1] = next[0];
 
-    // PipeWire converts to the rate and format used by the device.
-    // NOLINTNEXTLINE(bugprone-infinite-loop)
-    for (int rate = settings->GetNextRate(); rate != 0; rate = settings->GetNextRate())
-        settings->AddSupportedRate(rate);
-    for (AudioFormat fmt = settings->GetNextFormat(); fmt != FORMAT_NONE;
-         fmt = settings->GetNextFormat())
+    if (next == m_capabilities)
+        return false;
+
+    bool changed = false;
+    for (size_t i = 0; i < next.size(); ++i)
     {
-        // This is S32 with fewer significant bits, and nothing is lost by
-        // letting the base class convert it to floating point.
-        if (fmt != FORMAT_S24)
-            settings->AddSupportedFormat(fmt);
+        changed |= next[i].m_valid != m_capabilities[i].m_valid ||
+            next[i].m_channels != m_capabilities[i].m_channels ||
+            next[i].m_features != m_capabilities[i].m_features ||
+            next[i].m_rates != m_capabilities[i].m_rates;
     }
 
-    // It also converts the number of channels, but MythTV needs to know what
-    // the device has to decide whether to upmix, or to encode as AC-3.
-    int channels = sink ? std::clamp(sink->m_channels, 2, kMaxChannels) : 2;
-    for (int i = 2; i <= channels; i++)
-        settings->AddSupportedChannels(i);
+    if (m_loop)
+        pw_thread_loop_lock(m_loop);
+    for (size_t i = 0; i < next.size(); ++i)
+        m_routingOverride[i] = next[i].m_target;
+    if (m_loop)
+        pw_thread_loop_unlock(m_loop);
 
-    const unsigned int features = sink ? sink->m_features : 0;
-    m_deviceFeatures[digital ? 1 : 0] = features;
-    if (sink)
-        m_deviceRates[digital ? 1 : 0] = sink->m_rates;
-    if (features != 0)
-        settings->setPassthrough(1);
-    LOG(VB_AUDIO, LOG_INFO, LOC + QString("Output '%1' channels %2 passthrough (%3)")
-        .arg(sink ? sink->m_name : "default").arg(channels)
-        .arg(AudioOutputSettings::FeaturesToString(static_cast<DigitalFeature>(features))));
-    return settings;
+    m_capabilities = std::move(next);
+    if (changed)
+    {
+        auto main = MakeSettings(m_capabilities[0]);
+        auto digital = MakeSettings(m_capabilities[1]);
+        main.GetCleaned();
+        digital.GetCleaned();
+        CleanSettings(main, m_capabilities[0]);
+        CleanSettings(digital, m_capabilities[1]);
+        UpdateOutputSettings(main, digital);
+        m_refreshPending = true;
+    }
+    return changed;
+}
+
+bool AudioOutputPipeWire::RefreshCapabilities()
+{
+    if (m_customSettings)
+        return false;
+
+    if (m_capabilityQuery.valid())
+    {
+        if (m_capabilityQuery.wait_for(0ms) != std::future_status::ready)
+            return false;
+        auto caps = m_capabilityQuery.get();
+        // A normal format change or a server reconnect may have replaced
+        // the stream while the query was in progress.
+        if (m_queryStreamNode == m_streamNode && ApplyCapabilities(caps))
+            return true;
+    }
+    if (clock::now() >= m_nextCapabilityQuery)
+    {
+        m_nextCapabilityQuery = clock::now() + kCapabilityInterval;
+        m_queryStreamNode = m_streamNode;
+        std::array<QString,2> routes
+            { m_capabilities[0].m_target, m_capabilities[1].m_target };
+        m_capabilityQuery = std::async(std::launch::async, ScanCapabilities,
+                                        TargetName(m_mainDevice),
+                                        TargetName(m_passthruDevice),
+                                        m_queryStreamNode,
+                                        IsDigital() && m_discreteDigital, routes);
+    }
+    return false;
+}
+
+void AudioOutputPipeWire::Reconfigure(const AudioSettings &settings)
+{
+    // Music outputs can be reused across tracks. Refresh the settings at that
+    // boundary as well if the producer has not already done so.
+    if (!m_customSettings && !m_refreshPending && m_source == AUDIOOUTPUT_MUSIC && m_loop)
+    {
+        std::array<QString,2> routes
+            { m_capabilities[0].m_target, m_capabilities[1].m_target };
+        auto caps = ScanCapabilities(TargetName(m_mainDevice),
+                                     TargetName(m_passthruDevice),
+                                     m_streamNode.load(),
+                                     IsDigital() && m_discreteDigital, routes);
+        ApplyCapabilities(caps);
+    }
+    m_refreshPending = false;
+    AudioOutputBase::Reconfigure(settings);
 }
 
 /**
@@ -575,9 +736,7 @@ AudioOutputSettings* AudioOutputPipeWire::GetOutputSettingsCleaned(bool digital)
     AudioOutputSettings *settings = AudioOutputBase::GetOutputSettingsCleaned(digital);
     if (!settings->IsInvalid())
     {
-        unsigned int features = m_deviceFeatures[digital && m_discreteDigital ? 1 : 0];
-        settings->setFeature(false, static_cast<int>(kCodecFeatures));
-        settings->setFeature(features);
+        CleanSettings(*settings, m_capabilities[digital && m_discreteDigital ? 1 : 0]);
     }
     return settings;
 }
@@ -615,7 +774,7 @@ bool AudioOutputPipeWire::CanPassthrough(int samplerate, int channels,
 
     // Check the rate that will actually be sent, not the decoded sample rate.
     AudioOutputSettings::GetPassthroughParams(codec, profile, samplerate, channels, true);
-    const auto &rates = m_deviceRates[m_discreteDigital ? 1 : 0];
+    const auto &rates = m_capabilities[m_discreteDigital ? 1 : 0].m_rates;
     auto it = rates.find(feature);
     return it != rates.end() && it->second.contains(samplerate);
 }
@@ -782,12 +941,21 @@ bool AudioOutputPipeWire::ConnectStream()
         // Otherwise restoring the volume races with setting it from here.
         pw_properties_set(props, "state.restore-props", "false");
     }
+    // The initial capabilities were read from the configured/default sink,
+    // not a previously saved per-application target.
+    pw_properties_set(props, "state.restore-target", "false");
     if (!target.isEmpty())
     {
         pw_properties_set(props, PW_KEY_TARGET_OBJECT, target.toUtf8().constData());
         pw_properties_set(props, "node.dont-fallback", "true");
         pw_properties_set(props, "node.dont-move", "true");
-        pw_properties_set(props, "state.restore-target", "false");
+        pw_properties_set(props, "node.follow-default-target", "false");
+    }
+    else
+    {
+        const QString &route = m_routingOverride[IsDigital() && m_discreteDigital ? 1 : 0];
+        if (!route.isEmpty())
+            pw_properties_set(props, PW_KEY_TARGET_OBJECT, route.toUtf8().constData());
     }
 
     // The stream takes ownership of the properties.
@@ -860,6 +1028,7 @@ void AudioOutputPipeWire::DestroyStream()
     // Process won't be called once this returns.
     pw_stream_destroy(m_stream);
     m_stream = nullptr;
+    m_streamNode = PW_ID_ANY;
     m_state = PW_STREAM_STATE_UNCONNECTED;
 }
 
@@ -876,6 +1045,10 @@ void AudioOutputPipeWire::StateChanged(enum pw_stream_state state, const char *e
     if (error)
         LOG(VB_GENERAL, LOG_ERR, LOC + QString("Stream error: %1").arg(error));
     m_state = state;
+    if (m_stream && (state == PW_STREAM_STATE_PAUSED || state == PW_STREAM_STATE_STREAMING))
+        m_streamNode = pw_stream_get_node_id(m_stream);
+    else
+        m_streamNode = PW_ID_ANY;
     // The volume can't be set before the stream is created on the server.
     if (m_stream && state == PW_STREAM_STATE_STREAMING)
         ApplyVolume();
