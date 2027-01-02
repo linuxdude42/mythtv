@@ -2030,7 +2030,7 @@ void AudioOutputBase::OutputAudioLoop(void)
 {
     auto *zeros        = new(std::align_val_t(16)) uchar[m_fragmentSize];
     auto *fragment     = new(std::align_val_t(16)) uchar[m_fragmentSize];
-    memset(zeros, 0, m_fragmentSize);
+    memset(zeros, m_outputFormat == FORMAT_U8 ? 0x80 : 0, m_fragmentSize);
 
     // to reduce startup latency, write silence in 8ms chunks. PulseAudio
     // rejects writes that aren't a whole number of frames.
