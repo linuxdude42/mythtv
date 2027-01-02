@@ -78,6 +78,7 @@ struct Sink
     bool         m_remote   {false};
     int          m_channels {0};
     unsigned int m_features {FEATURE_NONE}; // compressed formats
+    std::map<unsigned int,std::set<int>> m_rates; // IEC958 carrier rates by feature
     pw_proxy    *m_proxy    {nullptr};
     spa_hook     m_listener {};
 };
@@ -349,6 +350,36 @@ unsigned int CodecToFeature(uint32_t codec)
     }
 }
 
+/// Whether an integer SPA rate property includes the specified carrier rate.
+/// An omitted property leaves the rate unconstrained.
+static bool AllowsRate(const spa_pod_prop *prop, int rate)
+{
+    if (!prop)
+        return true;
+
+    uint32_t count = 0;
+    uint32_t choice = 0;
+    const spa_pod *values = spa_pod_get_values(&prop->value, &count, &choice);
+    if (values->type != SPA_TYPE_Int || values->size != sizeof(int32_t) || !count)
+        return false;
+    const auto *v = static_cast<const int32_t*>(SPA_POD_BODY_CONST(values));
+
+    switch (choice)
+    {
+        case SPA_CHOICE_None:
+            return rate == v[0];
+        case SPA_CHOICE_Enum:
+            return std::find(v, v + count, rate) != v + count;
+        case SPA_CHOICE_Range:
+            return count >= 3 && rate >= v[1] && rate <= v[2];
+        case SPA_CHOICE_Step:
+            return count >= 4 && v[3] > 0 && rate >= v[1] && rate <= v[2] &&
+                (static_cast<int64_t>(rate) - v[1]) % v[3] == 0;
+        default:
+            return false;
+    }
+}
+
 /// Handle one of the formats supported by an output.
 void SinkList::NodeParam(void *arg, int /*seq*/, uint32_t id, uint32_t /*index*/,
                          uint32_t /*next*/, const spa_pod *param)
@@ -379,10 +410,27 @@ void SinkList::NodeParam(void *arg, int /*seq*/, uint32_t id, uint32_t /*index*/
     if (values->size != sizeof(uint32_t))
         return;
     const auto *value = static_cast<const uint32_t*>(SPA_POD_BODY_CONST(values));
+    const spa_pod_prop *rateProp = spa_pod_find_prop(param, nullptr, SPA_FORMAT_AUDIO_rate);
+    // Only carrier rates that MythTV can actually produce.
+    static constexpr std::array<int,7> kCarrierRates
+        { 32000, 44100, 48000, 88200, 96000, 176400, 192000 };
+
     for (uint32_t i = 0; i < count; i++)
     {
         if (subtype == SPA_MEDIA_SUBTYPE_iec958)
-            sink->m_features |= CodecToFeature(value[i]);
+        {
+            unsigned int feature = CodecToFeature(value[i]);
+            if (feature == FEATURE_NONE)
+                continue;
+            auto &rates = sink->m_rates[feature];
+            for (int rate : kCarrierRates)
+            {
+                if (AllowsRate(rateProp, rate))
+                    rates.insert(rate);
+            }
+            if (!rates.empty())
+                sink->m_features |= feature;
+        }
         else
             sink->m_channels = std::max(sink->m_channels, static_cast<int>(std::min(value[i], 64U)));
     }
@@ -469,6 +517,7 @@ AudioOutputSettings* AudioOutputPipeWire::GetOutputSettings(bool digital)
 {
     QString name = TargetName(digital ? m_passthruDevice : m_mainDevice);
     m_deviceFeatures[digital ? 1 : 0] = FEATURE_NONE;
+    m_deviceRates[digital ? 1 : 0].clear();
 
     SinkList list;
     if (!list.IsValid())
@@ -506,6 +555,8 @@ AudioOutputSettings* AudioOutputPipeWire::GetOutputSettings(bool digital)
 
     const unsigned int features = sink ? sink->m_features : 0;
     m_deviceFeatures[digital ? 1 : 0] = features;
+    if (sink)
+        m_deviceRates[digital ? 1 : 0] = sink->m_rates;
     if (features != 0)
         settings->setPassthrough(1);
     LOG(VB_AUDIO, LOG_INFO, LOC + QString("Output '%1' channels %2 passthrough (%3)")
@@ -546,7 +597,27 @@ bool AudioOutputPipeWire::CanPassthrough(int samplerate, int channels,
     // MythTV sends this as two channels, but PipeWire only supports eight.
     if (codec == AV_CODEC_ID_DTS && profile == AV_PROFILE_DTS_HD_HRA)
         return false;
-    return AudioOutputBase::CanPassthrough(samplerate, channels, codec, profile);
+    if (!AudioOutputBase::CanPassthrough(samplerate, channels, codec, profile))
+        return false;
+
+    unsigned int feature = FEATURE_NONE;
+    switch (codec)
+    {
+        case AV_CODEC_ID_AC3:    feature = FEATURE_AC3; break;
+        case AV_CODEC_ID_EAC3:   feature = FEATURE_EAC3; break;
+        case AV_CODEC_ID_TRUEHD: feature = FEATURE_TRUEHD; break;
+        case AV_CODEC_ID_DTS:
+            feature = profile == AV_PROFILE_DTS_HD_MA ? FEATURE_DTSHD : FEATURE_DTS;
+            break;
+        default:
+            return false;
+    }
+
+    // Check the rate that will actually be sent, not the decoded sample rate.
+    AudioOutputSettings::GetPassthroughParams(codec, profile, samplerate, channels, true);
+    const auto &rates = m_deviceRates[m_discreteDigital ? 1 : 0];
+    auto it = rates.find(feature);
+    return it != rates.end() && it->second.contains(samplerate);
 }
 
 //////////////////////////////////////////////////////////////////////////////

@@ -24,6 +24,8 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <map>
+#include <set>
 #include <vector>
 
 #include <pipewire/pipewire.h>
@@ -122,6 +124,7 @@ class AudioOutputPipeWire : public AudioOutputBase
 
     // Features that can be used on the main and the digital device
     std::array<unsigned int,2>  m_deviceFeatures  {};
+    std::array<std::map<unsigned int,std::set<int>>,2> m_deviceRates {};
 
     /// Mute here, because the session manager saves a stream's mute control
     /// and would mute the next stream too.
