@@ -241,6 +241,10 @@ class MTV_PUBLIC AudioOutput : public VolumeBase, public MythObservable
     bool    m_pulseWasSuspended {false};
     AVFrame *m_frame            {nullptr};
     std::vector<Visualization*> m_visuals;
+
+  private:
+    static AudioDeviceConfig* DescribeDevice(const QString &name, const QString &desc,
+                                             AudioOutputSettings aosettings, bool willsuspendpa);
 };
 
 class MTV_PUBLIC AudioOutput::Event : public MythEvent

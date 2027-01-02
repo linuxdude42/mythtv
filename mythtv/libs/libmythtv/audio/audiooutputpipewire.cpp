@@ -489,10 +489,26 @@ AudioOutputPipeWire::DeviceList AudioOutputPipeWire::GetDevices(void)
     SinkList list;
     if (!list.IsValid())
         return devices;
+    auto settingsFor = [](const Sink *sink)
+    {
+        Capabilities caps;
+        if (sink)
+        {
+            caps.m_channels = std::clamp(sink->m_channels, 2, kMaxChannels);
+            caps.m_features = sink->m_features;
+        }
+        auto settings = MakeSettings(caps);
+        settings.GetCleaned();
+        CleanSettings(settings, caps);
+        return settings;
+    };
+
     devices.reserve(list.Sinks().size() + 1);
-    devices.push_back({ QString(kPrefix) + "default", tr("PipeWire default output.") });
+    devices.push_back({ QString(kPrefix) + "default", tr("PipeWire default output."),
+                        false, settingsFor(list.Default()) });
     for (const auto & sink : list.Sinks())
-        devices.push_back({ kPrefix + sink->m_name, sink->m_desc, sink->m_remote });
+        devices.push_back({ kPrefix + sink->m_name, sink->m_desc, sink->m_remote,
+                            settingsFor(sink.get()) });
     return devices;
 }
 

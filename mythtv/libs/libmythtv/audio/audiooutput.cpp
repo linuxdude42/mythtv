@@ -311,6 +311,13 @@ AudioOutput::AudioDeviceConfig* AudioOutput::GetAudioDeviceConfig(
         aosettings = *ao->GetOutputSettingsCleaned();
         delete ao;
     }
+    return DescribeDevice(name, desc, aosettings, willsuspendpa);
+}
+
+AudioOutput::AudioDeviceConfig* AudioOutput::DescribeDevice(
+    const QString &name, const QString &desc, AudioOutputSettings aosettings,
+    bool willsuspendpa)
+{
     if (aosettings.IsInvalid())
     {
         if (!willsuspendpa)
@@ -572,10 +579,10 @@ AudioOutput::ADCVect* AudioOutput::GetOutputList(void)
 #endif
 
 #if CONFIG_AUDIO_PIPEWIRE
-    AudioOutputPipeWire::DeviceList devices = AudioOutputPipeWire::GetDevices();
-    for (auto & [name, desc, remote] : devices)
+    const AudioOutputPipeWire::DeviceList devices = AudioOutputPipeWire::GetDevices();
+    for (const auto & [name, desc, remote, settings] : devices)
     {
-        auto *adc = GetAudioDeviceConfig(name, desc);
+        auto *adc = DescribeDevice(name, desc, settings, false);
         if (adc)
         {
             // Names can be too long to fit on the screen.  Descriptions are

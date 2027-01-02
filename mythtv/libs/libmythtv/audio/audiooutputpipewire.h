@@ -66,6 +66,7 @@ class AudioOutputPipeWire : public AudioOutputBase
         QString m_name; ///< Includes the prefix
         QString m_desc;
         bool    m_remote {false}; ///< Sends the audio to another system
+        AudioOutputSettings m_settings; ///< Capabilities from the same snapshot
     };
     using DeviceList = std::vector<DeviceInfo>;
     /// Get all of the outputs, starting with the default.
