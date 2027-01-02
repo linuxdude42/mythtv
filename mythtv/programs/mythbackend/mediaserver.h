@@ -21,6 +21,10 @@
 #include "libmythupnp/upnpmsrr.h"
 #include "libmythupnp/websocket.h"
 
+// Listen for MythTV events, so that UPnP clients can be told about changes.
+// The events aren't used for anything yet.
+//#define MEDIASERVER_EVENT_LISTENER
+
 class BonjourRegister;
 
 //////////////////////////////////////////////////////////////////////////////
@@ -55,6 +59,10 @@ class MediaServer : public UPnp
 
         void     RegisterExtension  ( UPnpCDSExtension    *pExtension );
         void     UnregisterExtension( UPnpCDSExtension    *pExtension );
+
+#ifdef MEDIASERVER_EVENT_LISTENER
+        void     customEvent( QEvent *e ) override; // QObject
+#endif
 
 };
 

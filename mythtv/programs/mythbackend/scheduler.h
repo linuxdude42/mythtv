@@ -21,6 +21,10 @@
 #include "libmythtv/recordinginfo.h"
 #include "libmythtv/scheduledrecording.h"
 
+// Let the pre-shutdown check command disable automatic shutdown until the
+// backend is restarted, by returning a value of 3.
+//#define PRESHUTDOWN_DISABLE_AUTO_SHUTDOWN
+
 class EncoderLink;
 class MainServer;
 class AutoExpire;
@@ -270,6 +274,9 @@ class Scheduler : public MThread, public MythScheduler
     bool   m_resetIdleTime             {false};
 
     bool m_isShuttingDown              {false};
+#ifdef PRESHUTDOWN_DISABLE_AUTO_SHUTDOWN
+    inline static bool s_noAutoShutdown {false};
+#endif
     MSqlQueryInfo m_dbConn;
 
     QMap<QString, FileSystemInfo> m_fsInfoCache;

@@ -3188,7 +3188,7 @@ void MainServer::DoHandleUndeleteRecording(
     if (pbs)
         pbssock = pbs->getSocket();
 
-#if 0
+#ifdef AUTOEXPIRE_INSTEAD_OF_DELETE
     if (gCoreContext->GetNumSetting("AutoExpireInsteadOfDelete", 0))
 #endif
     {

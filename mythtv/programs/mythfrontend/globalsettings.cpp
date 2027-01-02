@@ -479,22 +479,6 @@ static GlobalSpinBoxSetting *AutoExpireExtraSpace()
     return bs;
 };
 
-#if 0
-static GlobalCheckBoxSetting *AutoExpireInsteadOfDelete()
-{
-    GlobalCheckBoxSetting *cb = new GlobalCheckBoxSetting("AutoExpireInsteadOfDelete");
-
-    cb->setLabel(DeletedExpireOptions::tr("Auto-Expire instead of delete recording"));
-
-    cb->setValue(false);
-
-    cb->setHelpText(DeletedExpireOptions::tr("If enabled, move deleted recordings to the "
-                    "'Deleted' recgroup and turn on autoexpire "
-                    "instead of deleting immediately."));
-    return cb;
-}
-#endif
-
 static GlobalSpinBoxSetting *DeletedMaxAge()
 {
     auto *bs = new GlobalSpinBoxSetting("DeletedMaxAge", -1, 365, 1);
@@ -517,28 +501,24 @@ static GlobalSpinBoxSetting *DeletedMaxAge()
     return bs;
 };
 
-#if 0
+#ifdef AUTOEXPIRE_INSTEAD_OF_DELETE
 // If this is ever reactivated, re-add the translations...
-class DeletedExpireOptions : public TriggeredConfigurationGroup
+static GlobalCheckBoxSetting *AutoExpireInsteadOfDelete()
 {
-    public:
-     DeletedExpireOptions() :
-         TriggeredConfigurationGroup(false, false, false, false)
-         {
-             setLabel("DeletedExpireOptions");
-             Setting* enabled = AutoExpireInsteadOfDelete();
-             addChild(enabled);
-             setTrigger(enabled);
+    auto *cb = new GlobalCheckBoxSetting("AutoExpireInsteadOfDelete");
 
-             HorizontalConfigurationGroup* settings =
-                 new HorizontalConfigurationGroup(false);
-             settings->addChild(DeletedMaxAge());
-             addTarget("1", settings);
+    cb->setLabel("Auto-Expire instead of delete recording");
 
-             // show nothing if fillEnabled is off
-             addTarget("0", new HorizontalConfigurationGroup(true));
-         };
-};
+    cb->setValue(false);
+
+    cb->setHelpText("If enabled, move deleted recordings to the "
+                    "'Deleted' recgroup and turn on autoexpire "
+                    "instead of deleting immediately.");
+
+    // Only show this if deleted recordings are kept
+    cb->addTargetedChild("1", DeletedMaxAge());
+    return cb;
+}
 #endif
 
 static GlobalComboBoxSetting *AutoExpireMethod()
@@ -4764,7 +4744,11 @@ GeneralSettings::GeneralSettings()
     autoexp->addChild(AutoExpireExtraSpace());
 
 //    autoexp->addChild(new DeletedExpireOptions());
+#ifdef AUTOEXPIRE_INSTEAD_OF_DELETE
+    autoexp->addChild(AutoExpireInsteadOfDelete());
+#else
     autoexp->addChild(DeletedMaxAge());
+#endif
 
     addChild(autoexp);
 

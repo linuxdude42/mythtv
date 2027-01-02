@@ -1991,13 +1991,13 @@ bool VideoMetadata::DeleteFromDatabase()
     return m_imp->DeleteFromDatabase();
 }
 
-#if 0
+#ifdef UNUSED_FILL_DATA_FROM_ID
 bool VideoMetadata::fillDataFromID(const VideoMetadataListManager &cache)
 {
-    if (m_imp->getID() == 0)
+    if (m_imp->GetID() == 0)
         return false;
 
-    VideoMetadataListManager::VideoMetadataPtr mp = cache.byID(m_imp->getID());
+    VideoMetadataListManager::VideoMetadataPtr mp = cache.byID(m_imp->GetID());
     if (mp.get())
     {
         *this = *mp;

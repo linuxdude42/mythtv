@@ -25,6 +25,14 @@
 
 #define LOC      QString("DVBSH[%1](%2): ").arg(m_inputId).arg(m_device)
 
+// Choose the size of the kernel's demux buffer from the type of stream.
+//#define DVB_KERNEL_BUFFER_ALLOCATION
+
+// Log the size of the kernel's demux buffer for each PID.  The code is part
+// of DVB_KERNEL_BUFFER_ALLOCATION, so define that too.  This also needs
+// "-v record --loglevel debug".
+//#define DEBUG_DVB_DEMUX_BUFFER
+
 QMap<QString,bool> DVBStreamHandler::s_recSupportsTsMonitoring;
 QMutex             DVBStreamHandler::s_rec_supportsTsMonitoringLock;
 
@@ -591,6 +599,41 @@ bool DVBStreamHandler::SupportsTSMonitoring(void)
 
 #define LOC      QString("PIDInfo(%1): ").arg(dvb_dev)
 
+#ifdef DVB_KERNEL_BUFFER_ALLOCATION
+/// Try to make the demux buffer large enough to allow for longish disk writes.
+static void SetDemuxBufferSize(const QString &dvb_dev, int mux_fd,
+                               uint pid, uint stream_type)
+{
+    // bits per millisecond
+    uint bpms = StreamID::IsVideo(stream_type) ? 19200 : 500;
+    // msec of buffering we want
+    static constexpr std::chrono::milliseconds kBuffering { 1500ms };
+    // actual size of buffer we need, rounded up to the nearest page
+    uint sz = ((bpms * kBuffering.count()) + 7) / 8;
+    sz = ((sz + 4095) / 4096) * 4096;
+
+    std::chrono::microseconds usecs = kBuffering;
+    while (ioctl(mux_fd, DMX_SET_BUFFER_SIZE, sz) < 0)
+    {
+        LOG(VB_GENERAL, LOG_ERR, LOC + "Failed to set demux buffer size for "+
+                QString("pid 0x%1 to %2").arg(pid,0,16).arg(sz) + ENO);
+
+        if (sz <= 1024*8)
+            return;
+
+        sz    /= 2;
+        sz     = ((sz+4095)/4096)*4096;
+        usecs /= 2;
+    }
+#ifdef DEBUG_DVB_DEMUX_BUFFER
+    LOG(VB_RECORD, LOG_DEBUG, LOC + "Set demux buffer size for " +
+        QString("pid 0x%1 to %2,\n\t\t\twhich gives us a %3 msec buffer.")
+            .arg(pid,0,16).arg(sz)
+            .arg(duration_cast<std::chrono::milliseconds>(usecs).count()));
+#endif
+}
+#endif
+
 bool DVBPIDInfo::Open(const QString &dvb_dev, bool use_section_reader)
 {
     if (m_filterFd >= 0)
@@ -613,6 +656,10 @@ bool DVBPIDInfo::Open(const QString &dvb_dev, bool use_section_reader)
                 .arg(demux_fn).arg(m_pid, 0, 16));
         return false;
     }
+
+#ifdef DVB_KERNEL_BUFFER_ALLOCATION
+    SetDemuxBufferSize(dvb_dev, mux_fd, m_pid, m_streamType);
+#endif
 
     if (!use_section_reader)
     {
@@ -715,79 +762,3 @@ bool DVBPIDInfo::Close(const QString &dvb_dev)
 
     return true;
 }
-
-#if 0
-
-// We don't yet do kernel buffer allocation in dvbstreamhandler..
-
-int DVBRecorder::OpenFilterFd(uint pid, int pes_type, uint stream_type)
-{
-    if (_open_pid_filters >= _max_pid_filters)
-        return -1;
-
-    // bits per millisecond
-    uint bpms = (StreamID::IsVideo(stream_type)) ? 19200 : 500;
-    // msec of buffering we want
-    std::chrono::milliseconds msec_of_buffering = std::max(POLL_WARNING_TIMEOUT + 50ms, 1500ms);
-    // actual size of buffer we need
-    uint pid_buffer_size = ((bpms*msec_of_buffering.count() + 7) / 8);
-    // rounded up to the nearest page
-    pid_buffer_size = ((pid_buffer_size + 4095) / 4096) * 4096;
-
-    LOG(VB_RECORD, LOG_DEBUG, LOC + QString("Adding pid 0x%1 size(%2)")
-            .arg(pid,0,16).arg(pid_buffer_size));
-
-    // Open the demux device
-    QString dvbdev = CardUtil::GetDeviceName(
-        DVB_DEV_DEMUX, _card_number_option);
-    QByteArray dev = dvbdev.toLatin1();
-
-    int fd_tmp = open(dev.constData(), O_RDWR);
-    if (fd_tmp < 0)
-    {
-        LOG(VB_GENERAL, LOG_ERR, LOC + "Could not open demux device." + ENO);
-        _max_pid_filters = _open_pid_filters;
-        return -1;
-    }
-
-    // Try to make the demux buffer large enough to
-    // allow for longish disk writes.
-    uint sz    = pid_buffer_size;
-    std::chrono::microseconds usecs = msec_of_buffering;
-    while (ioctl(fd_tmp, DMX_SET_BUFFER_SIZE, sz) < 0 && sz > 1024*8)
-    {
-        LOG(VB_GENERAL, LOG_ERR, LOC + "Failed to set demux buffer size for "+
-                QString("pid 0x%1 to %2").arg(pid,0,16).arg(sz) + ENO);
-
-        sz    /= 2;
-        sz     = ((sz+4095)/4096)*4096;
-        usecs /= 2;
-    }
-#if 0
-    LOG(VB_RECORD, LOG_DEBUG, LOC + "Set demux buffer size for " +
-        QString("pid 0x%1 to %2,\n\t\t\twhich gives us a %3 msec buffer.")
-            .arg(pid,0,16).arg(sz)
-            .arg(duration_cast<std::chrono::milliseconds>(usecs).count()));
-#endif
-
-    // Set the filter type
-    struct dmx_pes_filter_params params;
-    memset(&params, 0, sizeof(params));
-    params.input    = DMX_IN_FRONTEND;
-    params.output   = DMX_OUT_TS_TAP;
-    params.flags    = DMX_IMMEDIATE_START;
-    params.pid      = pid;
-    params.pes_type = (dmx_pes_type_t) pes_type;
-    if (ioctl(fd_tmp, DMX_SET_PES_FILTER, &params) < 0)
-    {
-        close(fd_tmp);
-
-        LOG(VB_GENERAL, LOG_ERR, LOC + "Failed to set demux filter." + ENO);
-        _max_pid_filters = _open_pid_filters;
-        return -1;
-    }
-
-    _open_pid_filters++;
-    return fd_tmp;
-}
-#endif

@@ -29,6 +29,10 @@
 #include "musicdata.h"
 #include "smartplaylist.h"
 
+// Ask for confirmation, and then delete a smart playlist category.  Nothing
+// is deleted without this.
+//#define CONFIRM_CATEGORY_DELETE
+
 struct SmartPLField
 {
     QString          m_name;
@@ -922,19 +926,24 @@ void SmartPlaylistEditor::startDeleteCategory(const QString &category)
         return;
 
 //FIXME::
-#if 0
-    if (!MythPopupBox::showOkCancelPopup(GetMythMainWindow(),
-            "Delete Category",
-            tr("Are you sure you want to delete this Category?")
-            + "\n\n\"" + category + "\"\n\n"
-            + tr("It will also delete any Smart Playlists belonging to this category."),
-             false))
-        return;
-
-    SmartPlaylistEditor::deleteCategory(category);
-#endif
+#ifdef CONFIRM_CATEGORY_DELETE
+    ShowOkPopup(tr("Are you sure you want to delete this Category?")
+                + "\n\n\"" + category + "\"\n\n"
+                + tr("It will also delete any Smart Playlists belonging to this category."),
+                this,
+                [this, category](bool result)
+                {
+                    if (!result)
+                        return;
+                    SmartPlaylistEditor::deleteCategory(category);
+                    getSmartPlaylistCategories();
+                    m_titleEdit->Reset();
+                },
+                true);
+#else
     getSmartPlaylistCategories();
     m_titleEdit->Reset();
+#endif
 }
 
 void SmartPlaylistEditor::renameCategory(const QString &category)

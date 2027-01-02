@@ -12,6 +12,10 @@
 #include "mythmetaexp.h"
 #include "metadatacommon.h"
 
+// A function to fill in the metadata from a cached copy with the same ID.
+// Nothing calls it.
+//#define UNUSED_FILL_DATA_FROM_ID
+
 class MSqlQuery;
 class VideoMetadataListManager;
 
@@ -227,7 +231,9 @@ class META_PUBLIC VideoMetadata
     // drops the metadata from the DB
     bool DeleteFromDatabase();
 
-//    bool fillDataFromID(const VideoMetadataListManager &cache);
+#ifdef UNUSED_FILL_DATA_FROM_ID
+    bool fillDataFromID(const VideoMetadataListManager &cache);
+#endif
     bool FillDataFromFilename(const VideoMetadataListManager &cache);
 
     // If you aren't VideoList don't call this

@@ -3120,6 +3120,11 @@ void Scheduler::HandleIdleShutdown(
     if ((idleTimeoutSecs <= 0s) || (m_mainServer == nullptr))
         return;
 
+#ifdef PRESHUTDOWN_DISABLE_AUTO_SHUTDOWN
+    if (s_noAutoShutdown)
+        return;
+#endif
+
     // we release the block when a client connects
     // Allow the presence of a non-blocking client to release this,
     // the frontend may have connected then gone idle between scheduler runs
@@ -3361,10 +3366,10 @@ bool Scheduler::CheckShutdownServer([[maybe_unused]] std::chrono::seconds prerol
                                                  true);
                 idleSince = QDateTime();
                 break;
-#if 0
+#ifdef PRESHUTDOWN_DISABLE_AUTO_SHUTDOWN
             case 3:
                 //disable shutdown routine generally
-                m_noAutoShutdown = true;
+                s_noAutoShutdown = true;
                 break;
 #endif
             case GENERIC_EXIT_NOT_OK:

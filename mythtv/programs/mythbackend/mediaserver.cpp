@@ -190,7 +190,7 @@ void MediaServer::Init(bool bIsMaster, bool bDisableUPnp /* = false */)
             RegisterExtension(new UPnpCDSVideo());
         }
 
-#if 0
+#ifdef MEDIASERVER_EVENT_LISTENER
         LOG(VB_UPNP, LOG_INFO, "MediaServer::Adding Context Listener");
 
         gCoreContext->addListener( this );
@@ -225,7 +225,7 @@ MediaServer::~MediaServer()
 {
     // -=>TODO: Need to check to see if calling this more than once is ok.
 
-#if 0
+#ifdef MEDIASERVER_EVENT_LISTENER
     gCoreContext->removeListener(this);
 #endif
 
@@ -240,13 +240,15 @@ MediaServer::~MediaServer()
 //////////////////////////////////////////////////////////////////////////////
 //
 //////////////////////////////////////////////////////////////////////////////
-#if 0
+#ifdef MEDIASERVER_EVENT_LISTENER
 void MediaServer::customEvent( QEvent *e )
 {
-    if (MythEvent::Type(e->type()) == MythEvent::MythEventMessage)
+    if (e->type() == MythEvent::kMythEventMessage)
     {
-        MythEvent *me = static_cast<MythEvent *>(e);
-        QString message = me->Message();
+        auto *me = dynamic_cast<MythEvent *>(e);
+        if (me == nullptr)
+            return;
+        [[maybe_unused]] const QString& message = me->Message();
 
         //-=>TODO: Need to handle events to notify clients of changes
     }

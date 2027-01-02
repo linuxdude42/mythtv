@@ -194,8 +194,8 @@ class HEVCParser : public H2645Parser
        scaling_lists_32x32: 32x32 scaling list
      */
     struct ScalingList {
-        std::vector<int16_t> scaling_list_dc_coef_minus8_16x16 {6,0};
-        std::vector<int16_t> scaling_list_dc_coef_minus8_32x32 {2,0};
+        std::vector<int16_t> scaling_list_dc_coef_minus8_16x16 = std::vector<int16_t>(6, 0);
+        std::vector<int16_t> scaling_list_dc_coef_minus8_32x32 = std::vector<int16_t>(2, 0);
 
         std::array<std::array<uint8_t,16>,6> scaling_lists_4x4   {};
         std::array<std::array<uint8_t,64>,6> scaling_lists_8x8   {};

@@ -37,6 +37,10 @@
 #include "upnptasknotify.h"
 #include "upnptasksearch.h"
 
+// Ignore any request where the resource isn't "*", or the version isn't
+// HTTP/1.x.
+//#define SSDP_VALIDATE_REQUEST_LINE
+
 // Answer a search request immediately, as well as after the random delay.
 // The immediate answer doesn't comply with the UPnP specification.
 //#define SSDP_IMMEDIATE_RESPONSE
@@ -209,6 +213,12 @@ static SSDPRequestType ProcessRequestLine(const QString &sLine)
     if ( sLine.startsWith( QString("HTTP/") ))
         return SSDP_MSearchResp;
 
+#ifdef SSDP_VALIDATE_REQUEST_LINE
+    if ((tokens.count() != 3) || (tokens[1] != "*") ||
+        !tokens[2].startsWith("HTTP/1."))
+        return SSDP_Unknown;
+#endif
+
     if (tokens.count() > 0)
     {
         if (tokens[0] == "M-SEARCH" ) return SSDP_MSearch;
@@ -252,11 +262,6 @@ static bool ProcessSearchRequest(const QMap<QString, QString> &sHeaders,
     // Validate Header Values...
     // ----------------------------------------------------------------------
 
-#if 0
-    if ( pRequest->m_sMethod   != "*"                 ) return false;
-    if ( pRequest->m_sProtocol != "HTTP"              ) return false;
-    if ( pRequest->m_nMajor    != 1                   ) return false;
-#endif
     if ( sMAN                  != "\"ssdp:discover\"" ) return false;
     if ( sST.length()          == 0                   ) return false;
     if ( sMX.length()          == 0                   ) return false;

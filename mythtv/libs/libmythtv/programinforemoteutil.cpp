@@ -96,7 +96,7 @@ bool RemoteUndeleteRecording(uint recordingID)
     ProgramInfo recInfo(recordingID);
     bool result = false;
 
-#if 0
+#ifdef AUTOEXPIRE_INSTEAD_OF_DELETE
     if (!gCoreContext->GetNumSetting("AutoExpireInsteadOfDelete", 0))
         return result;
 #endif

@@ -23,6 +23,14 @@ static const QString LOC { QStringLiteral("HEVCParser ") };
 // Log the type of every NAL unit.  This also needs "-v record".
 //#define DEBUG_HEVC_NAL_UNITS
 
+// Parse the constraint flags that depend on the profile.  None of the values
+// are needed, and the number of bits is always the same.
+//#define HEVC_PARSE_PROFILE_CONSTRAINTS
+
+// Calculate and check the values in the scaling lists, instead of only
+// skipping over them.
+//#define HEVC_PARSE_SCALING_LISTS
+
 // Parse the data that follows the slice segment header.  This needs to be
 // updated before it will compile.
 //#define HEVC_PARSE_SLICE_DATA
@@ -31,10 +39,18 @@ static const QString LOC { QStringLiteral("HEVCParser ") };
 // syntax from the specification, and isn't valid C++.
 //#define HEVC_PARSE_FULL_SLICE_HEADER
 
+// Fill in the default values for the ordering of each sub-layer, if they
+// aren't in the stream.
+//#define HEVC_INFER_SUB_LAYER_ORDERING
+
 // Parse the rest of the video parameter set.  This is only an outline of the
 // syntax from the specification.  This needs to be updated before it will
 // compile.
 //#define HEVC_PARSE_FULL_VPS
+
+// Parse the rest of the picture parameter set, other than the extensions.
+// None of the values are needed.
+//#define HEVC_PARSE_FULL_PPS
 
 /*
   References:
@@ -615,9 +631,16 @@ bool HEVCParser::profileTierLevel(BitReader& br,
     {
         br.get_bits(2); // general_profile_space u(2);
         br.get_bits(1); // general_tier_flag u(1)
+#ifdef HEVC_PARSE_PROFILE_CONSTRAINTS
+        uint general_profile_idc = br.get_bits(5); // u(5);
+        std::array<bool,32> general_profile_compatibility_flag {};
+        for (auto && flag : general_profile_compatibility_flag)
+            flag = (br.get_bits(1) != 0); // u(1);
+#else
         br.get_bits(5); // general_profile_idc u(5);
         for (int j = 0; j < 32; ++j)
             br.get_bits(1); // general_profile_compatibility_flag[j] u(1);
+#endif
 
         /*
           general_progressive_source_flag and
@@ -665,7 +688,7 @@ bool HEVCParser::profileTierLevel(BitReader& br,
         br.get_bits(1); // general_non_packed_constraint_flag u(1)
         br.get_bits(1); // general_frame_only_constraint_flag u(1)
 
-#if 0
+#ifdef HEVC_PARSE_PROFILE_CONSTRAINTS
         /* The number of bits in this syntax structure is not
          * affected by this condition */
         if (general_profile_idc == 4 ||
@@ -737,7 +760,7 @@ bool HEVCParser::profileTierLevel(BitReader& br,
             br.skip_bits(11); // bits[32..42]
         }
 
-#if 0
+#ifdef HEVC_PARSE_PROFILE_CONSTRAINTS
         /* The number of bits in this syntax structure is not
          * affected by this condition */
         if (general_profile_idc == 1 ||
@@ -779,6 +802,10 @@ bool HEVCParser::profileTierLevel(BitReader& br,
         return false;
     std::array<bool, 8> sub_layer_profile_present_flag {};
     std::array<bool, 8> sub_layer_level_present_flag   {};
+#ifdef HEVC_PARSE_PROFILE_CONSTRAINTS
+    std::array<uint, 8> sub_layer_profile_idc {};
+    std::array<std::array<bool,32>, 8> sub_layer_profile_compatibility_flag {};
+#endif
     for (i = 0; i < maxNumSubLayersMinus1; ++i)
     {
         sub_layer_profile_present_flag[i] = br.get_bits(1) != 0; // u(1)
@@ -797,17 +824,24 @@ bool HEVCParser::profileTierLevel(BitReader& br,
         {
             br.get_bits(2); // sub_layer_profile_space[i] u(2);
             br.get_bits(1); // sub_layer_tier_flag[i]     u(1)
+#ifdef HEVC_PARSE_PROFILE_CONSTRAINTS
+            sub_layer_profile_idc[i] = br.get_bits(5); // u(5);
+
+            for (auto && flag : sub_layer_profile_compatibility_flag[i])
+                flag = (br.get_bits(1) != 0); // u(1)
+#else
             br.get_bits(5); // sub_layer_profile_idc[i]   u(5);
 
             for (int j = 0; j < 32; ++j)
                 br.get_bits(1); //sub_layer_profile_compatibility_flag[i][j] u(1)
+#endif
 
             br.get_bits(1); //sub_layer_progressive_source_flag[i]    u(1)
             br.get_bits(1); //sub_layer_interlaced_source_flag[i]     u(1)
             br.get_bits(1); //sub_layer_non_packed_constraint_flag[i] u(1)
             br.get_bits(1); //sub_layer_frame_only_constraint_flag[i] u(1)
 
-#if 0
+#ifdef HEVC_PARSE_PROFILE_CONSTRAINTS
             /* The number of bits in this syntax structure is not
              * affected by this condition */
             if (sub_layer_profile_idc[i] == 4 ||
@@ -878,7 +912,7 @@ bool HEVCParser::profileTierLevel(BitReader& br,
                 br.skip_bits(12); // bits[32..43]
             }
 
-#if 0
+#ifdef HEVC_PARSE_PROFILE_CONSTRAINTS
             /* The number of bits in this syntax structure is not
              * affected by this condition */
             if (sub_layer_profile_idc[i] == 1 ||
@@ -942,6 +976,43 @@ static bool getScalingListParams(uint8_t sizeId, uint8_t matrixId,
     return true;
 }
 
+#ifdef HEVC_PARSE_SCALING_LISTS
+/* Table 7-6, in the order that the coefficients are coded */
+static constexpr std::array<uint8_t,64> kDefaultScalingListIntra {
+     16,  16,  16,  16,  16,  16,  16,  16,
+     16,  16,  17,  16,  17,  16,  17,  18,
+     17,  18,  18,  17,  18,  21,  19,  20,
+     21,  20,  19,  21,  24,  22,  22,  24,
+     24,  22,  22,  24,  25,  25,  27,  30,
+     27,  25,  25,  29,  31,  35,  35,  31,
+     29,  36,  41,  44,  41,  36,  47,  54,
+     54,  47,  65,  70,  65,  88,  88, 115,
+};
+static constexpr std::array<uint8_t,64> kDefaultScalingListInter {
+     16,  16,  16,  16,  16,  16,  16,  16,
+     16,  16,  17,  17,  17,  17,  17,  18,
+     18,  18,  18,  18,  18,  20,  20,  20,
+     20,  20,  20,  20,  24,  24,  24,  24,
+     24,  24,  24,  24,  25,  25,  25,  25,
+     25,  25,  25,  28,  28,  28,  28,  28,
+     28,  33,  33,  33,  33,  33,  41,  41,
+     41,  41,  54,  54,  54,  71,  71,  91,
+};
+
+static void getDefaultScalingList(uint8_t sizeId, uint matrixId,
+                                  uint8_t *sl, uint8_t size)
+{
+    if (sizeId == HEVCParser::QUANT_MATIX_4X4)
+    {
+        std::fill_n(sl, size, 16);
+        return;
+    }
+    bool intra = matrixId < ((sizeId == HEVCParser::QUANT_MATIX_32X32) ? 1 : 3);
+    std::copy_n(intra ? kDefaultScalingListIntra.cbegin()
+                      : kDefaultScalingListInter.cbegin(), size, sl);
+}
+#endif
+
 /*
   7.3.4 Scaling list data syntax
   We dont' need any of this data. We just need to get past the bits.
@@ -969,53 +1040,63 @@ static bool scalingListData(BitReader& br,
                 return false;
             }
 
+#ifdef HEVC_PARSE_SCALING_LISTS
+            // Only used for the 16x16 and 32x32 lists
+            std::vector<int16_t> &dc_coef_minus8 =
+                (sizeId == HEVCParser::QUANT_MATIX_32X32) ?
+                dest_scaling_list.scaling_list_dc_coef_minus8_32x32 :
+                dest_scaling_list.scaling_list_dc_coef_minus8_16x16;
+#endif
+
             /* use_default_scaling_matrices forcefully which means,
              * sps_scaling_list_enabled_flag=TRUE,
              * sps_scaling_list_data_present_flag=FALSE,
              * pps_scaling_list_data_present_falg=FALSE */
             if (use_default)
             {
-#if 0 // Unneeded
-                if (!getDefaultScalingLists(&sl, sizeId, matrixId))
-                {
-                    LOG(VB_RECORD, LOG_WARNING, LOC +
-                        QString("Failed to process default scaling lists"));
-                    return false;
-                }
+#ifdef HEVC_PARSE_SCALING_LISTS // Unneeded
+                getDefaultScalingList(sizeId, matrixId, sl, size);
 
+                /* Inferring the value of scaling_list_dc_coef_minus8 */
                 if (sizeId > 1)
-                    /* Inferring the value of scaling_list_dc_coef_minus8 */
-                    scaling_list_dc_coef_minus8[matrixId] = 8;
+                    dc_coef_minus8[matrixId] = 8;
 #endif
             }
             else
             {
                 if (!br.get_bits(1)) // scaling_list_pred_mode_flag u(1)
                 {
-                    br.get_ue_golomb(); // scaling_list_pred_matrix_id_delta ue(v)
-#if 0 // Unneeded
-                    if (!scaling_list_pred_matrix_id_delta)
+#ifdef HEVC_PARSE_SCALING_LISTS // Unneeded
+                    uint scaling_list_pred_matrix_id_delta = br.get_ue_golomb(); // ue(v)
+                    if (scaling_list_pred_matrix_id_delta > matrixId)
                     {
-                        if (!getDefaultScalingLists(&sl, sizeId, matrixId))
-                        {
-                            LOG(VB_RECORD, LOG_WARNING, LOC +
-                                QString("Failed to process default "
-                                        "scaling list"));
-                            return false;
-                        }
+                        LOG(VB_RECORD, LOG_WARNING, LOC +
+                            QString("scaling_list_pred_matrix_id_delta %1 "
+                                    "is more than %2")
+                            .arg(scaling_list_pred_matrix_id_delta)
+                            .arg(matrixId));
+                        return false;
+                    }
+
+                    if (scaling_list_pred_matrix_id_delta == 0)
+                    {
+                        getDefaultScalingList(sizeId, matrixId, sl, size);
 
                         /* Inferring the value of scaling_list_dc_coef_minus8 */
                         if (sizeId > 1)
-                            scaling_list_dc_coef_minus8[matrixId] = 8;
+                            dc_coef_minus8[matrixId] = 8;
                     }
                     else
                     {
-                        uint8_t *temp_sl;
-                        uint8_t refMatrixId = matrixId -
-                                              scaling_list_pred_matrix_id_delta;
-                        if (!getScalingListParams(dest_scaling_list, sizeId,
-                                                  refMatrixId, &temp_sl,
-                                                  NULL, {}))
+                        uint refMatrixId = matrixId -
+                                           scaling_list_pred_matrix_id_delta;
+                        uint8_t *ref_sl = nullptr;
+                        uint8_t ref_size = 0;
+                        std::vector<int16_t> ref_dc_coef_minus8;
+                        if (!getScalingListParams(sizeId, refMatrixId,
+                                                  dest_scaling_list,
+                                                  ref_sl, ref_size,
+                                                  ref_dc_coef_minus8))
                         {
                             LOG(VB_RECORD, LOG_WARNING, LOC +
                                 QString("Failed to process scaling "
@@ -1023,42 +1104,39 @@ static bool scalingListData(BitReader& br,
                             return false;
                         }
 
-                        for (i = 0; i < size; ++i)
-                            sl[i] = temp_sl[i];
+                        std::copy_n(ref_sl, size, sl);
 
                         /* Inferring the value of scaling_list_dc_coef_minus8 */
                         if (sizeId > 1)
-                            scaling_list_dc_coef_minus8[matrixId] =
-                                scaling_list_dc_coef_minus8[refMatrixId];
+                            dc_coef_minus8[matrixId] = dc_coef_minus8[refMatrixId];
                     }
+#else
+                    br.get_ue_golomb(); // scaling_list_pred_matrix_id_delta ue(v)
 #endif
                 }
                 else
                 {
-//                    uint nextCoef = 8;
+#ifdef HEVC_PARSE_SCALING_LISTS // Unneeded
+                    int nextCoef = 8;
 
                     if (sizeId > 1)
                     {
-//                        scaling_list_dc_coef_minus8[matrixId] =
-                        br.get_se_golomb(); // se(v)
-#if 0 // Unneeded
-                        if (scaling_list_dc_coef_minus8[matrixId] < -7 ||
-                            247 < scaling_list_dc_coef_minus8[matrixId])
+                        dc_coef_minus8[matrixId] = br.get_se_golomb(); // se(v)
+                        if (dc_coef_minus8[matrixId] < -7 ||
+                            247 < dc_coef_minus8[matrixId])
                         {
                             LOG(VB_RECORD, LOG_WARNING, LOC +
                                 QString("scaling_list_dc_coef_minus8[%1] %2 "
                                         "outside -7 and 247")
                                 .arg(matrixId)
-                                .arg(scaling_list_dc_coef_minus8[matrixId]));
+                                .arg(dc_coef_minus8[matrixId]));
                         }
-                        nextCoef = scaling_list_dc_coef_minus8[matrixId] + 8;
-#endif
+                        nextCoef = dc_coef_minus8[matrixId] + 8;
                     }
 
                     for (uint8_t i = 0; i < size; ++i)
                     {
-                        br.get_se_golomb(); // scaling_list_delta_coef  se(v)
-#if 0 // Unneeded
+                        int scaling_list_delta_coef = br.get_se_golomb(); // se(v)
                         if (scaling_list_delta_coef < -128 ||
                             scaling_list_delta_coef > 127)
                         {
@@ -1069,9 +1147,14 @@ static bool scalingListData(BitReader& br,
                         }
                         nextCoef = (nextCoef + scaling_list_delta_coef) & 0xff;
                         sl[i] = nextCoef;
-#endif
                     }
+#else
+                    if (sizeId > 1)
+                        br.get_se_golomb(); // scaling_list_dc_coef_minus8 se(v)
 
+                    for (uint8_t i = 0; i < size; ++i)
+                        br.get_se_golomb(); // scaling_list_delta_coef  se(v)
+#endif
                 }
             }
         }
@@ -1733,6 +1816,10 @@ bool HEVCParser::parseSPS(BitReader& br)
     }
     // MaxPicOrderCntLsb = 2 ^ ( log2_max_pic_order_cnt_lsb_minus4 + 4 )
 
+#ifdef HEVC_INFER_SUB_LAYER_ORDERING
+    std::vector<uint> max_num_reorder_pics(max_sub_layers_minus1 + 1);
+    std::vector<uint> max_latency_increase_plus1(max_sub_layers_minus1 + 1);
+#endif
     sps->sub_layer_ordering_info_present_flag = br.get_bits(1); // u(1)
     for (i = (sps->sub_layer_ordering_info_present_flag ? 0 :
               max_sub_layers_minus1); i <= max_sub_layers_minus1; ++i)
@@ -1745,23 +1832,28 @@ bool HEVCParser::parseSPS(BitReader& br)
                 .arg(i)
                 .arg(max_dec_pic_buffering_minus1[i]));
         }
+#ifdef HEVC_INFER_SUB_LAYER_ORDERING
+        max_num_reorder_pics[i] = br.get_ue_golomb(); // ue(v);
+        max_latency_increase_plus1[i] = br.get_ue_golomb_long(); // ue(v);
+#else
         br.get_ue_golomb(); // sps_max_num_reorder_pics[i] ue(v);
         br.get_ue_golomb(); // sps_max_latency_increase_plus1[i] ue(v);
+#endif
     }
 
-#if 0 // Unneeded
+#ifdef HEVC_INFER_SUB_LAYER_ORDERING // Unneeded
     /* setting default values if
      * sps->sub_layer_ordering_info_present_flag is zero */
-    if (!sps_sub_layer_ordering_info_present_flag && sps_max_sub_layers_minus1)
+    if (!sps->sub_layer_ordering_info_present_flag)
     {
-        for (i = 0; i <= (sps_max_sub_layers_minus1 - 1); ++i)
+        for (i = 0; i < max_sub_layers_minus1; ++i)
         {
             max_dec_pic_buffering_minus1[i] =
-                max_dec_pic_buffering_minus1[sps_max_sub_layers_minus1];
+                max_dec_pic_buffering_minus1[max_sub_layers_minus1];
             max_num_reorder_pics[i] =
-                max_num_reorder_pics[sps_max_sub_layers_minus1];
+                max_num_reorder_pics[max_sub_layers_minus1];
             max_latency_increase_plus1[i] =
-                max_latency_increase_plus1[sps_max_sub_layers_minus1];
+                max_latency_increase_plus1[max_sub_layers_minus1];
         }
     }
 #endif
@@ -1902,23 +1994,33 @@ bool HEVCParser::parseVPS(BitReader& br)
         return false;
     }
 
+#ifdef HEVC_INFER_SUB_LAYER_ORDERING
+    std::vector<uint> max_dec_pic_buffering_minus1(max_sub_layers_minus1 + 1);
+    std::vector<uint> max_num_reorder_pics(max_sub_layers_minus1 + 1);
+    std::vector<uint> max_latency_increase_plus1(max_sub_layers_minus1 + 1);
+#endif
     bool vps_sub_layer_ordering_info_present_flag = br.get_bits(1); // u(1)
     for (i = (vps_sub_layer_ordering_info_present_flag ? 0 :
               max_sub_layers_minus1);
          i <= max_sub_layers_minus1; ++i)
     {
+#ifdef HEVC_INFER_SUB_LAYER_ORDERING
+        max_dec_pic_buffering_minus1[i] = br.get_ue_golomb(); // ue(v)
+        max_num_reorder_pics[i] = br.get_ue_golomb(); // ue(v)
+        max_latency_increase_plus1[i] = br.get_ue_golomb_long(); // ue(v)
+#else
         br.get_ue_golomb(); // vps_max_dec_pic_buffering_minus1[i]; ue(v)
         br.get_ue_golomb(); // vps_max_num_reorder_pics[i]; ue(v)
         br.get_ue_golomb(); // vps_max_latency_increase_plus1[i]; ue(v)
+#endif
     }
 
-#if 0 // Unneeded
+#ifdef HEVC_INFER_SUB_LAYER_ORDERING // Unneeded
     /* setting default values if
      * vps->sub_layer_ordering_info_present_flag is zero */
-    if (!vps_sub_layer_ordering_info_present_flag &&
-        max_sub_layers_minus1)
+    if (!vps_sub_layer_ordering_info_present_flag)
     {
-        for (i = 0; i <= (max_sub_layers_minus1 - 1); ++i)
+        for (i = 0; i < max_sub_layers_minus1; ++i)
         {
             max_dec_pic_buffering_minus1[i] =
                 max_dec_pic_buffering_minus1[max_sub_layers_minus1];
@@ -2025,73 +2127,65 @@ bool HEVCParser::parsePPS(BitReader& br)
     pps->output_flag_present_flag = br.get_bits(1); // u(1)
     pps->num_extra_slice_header_bits = br.get_bits(3); // u(3)
 
-#if 0 // Rest not needed
-    sign_data_hiding_enabled_flag;
-    cabac_init_present_flag;
-    num_ref_idx_l0_default_active_minus1;
-    num_ref_idx_l1_default_active_minus1;
-    init_qp_minus26;
-    constrained_intra_pred_flag;
-    transform_skip_enabled_flag;
-    cu_qp_delta_enabled_flag;
-    if( cu_qp_delta_enabled_flag )
-        diff_cu_qp_delta_depth;
-    pps_cb_qp_offset;
-    pps_cr_qp_offset;
-    pps_slice_chroma_qp_offsets_present_flag;
-    weighted_pred_flag;
-    weighted_bipred_flag;
-    transquant_bypass_enabled_flag;
-    tiles_enabled_flag;
-    entropy_coding_sync_enabled_flag;
-    if( tiles_enabled_flag ) {
-        num_tile_columns_minus1;
-        num_tile_rows_minus1;
-        uniform_spacing_flag;
-        if( !uniform_spacing_flag ) {
-            for( i = 0; i < num_tile_columns_minus1; i++ )
-                column_width_minus1[ i ];
-            for( i = 0; i < num_tile_rows_minus1; i++ )
-                row_height_minus1[ i ];
+#ifdef HEVC_PARSE_FULL_PPS // Rest not needed
+    br.get_bits(1); // sign_data_hiding_enabled_flag u(1)
+    br.get_bits(1); // cabac_init_present_flag u(1)
+    br.get_ue_golomb(); // num_ref_idx_l0_default_active_minus1 ue(v)
+    br.get_ue_golomb(); // num_ref_idx_l1_default_active_minus1 ue(v)
+    br.get_se_golomb(); // init_qp_minus26 se(v)
+    br.get_bits(1); // constrained_intra_pred_flag u(1)
+    br.get_bits(1); // transform_skip_enabled_flag u(1)
+    if (br.get_bits(1)) // cu_qp_delta_enabled_flag u(1)
+        br.get_ue_golomb(); // diff_cu_qp_delta_depth ue(v)
+    br.get_se_golomb(); // pps_cb_qp_offset se(v)
+    br.get_se_golomb(); // pps_cr_qp_offset se(v)
+    br.get_bits(1); // pps_slice_chroma_qp_offsets_present_flag u(1)
+    br.get_bits(1); // weighted_pred_flag u(1)
+    br.get_bits(1); // weighted_bipred_flag u(1)
+    br.get_bits(1); // transquant_bypass_enabled_flag u(1)
+    bool tiles_enabled_flag = br.get_bits(1); // u(1)
+    br.get_bits(1); // entropy_coding_sync_enabled_flag u(1)
+    if (tiles_enabled_flag)
+    {
+        int num_tile_columns_minus1 = br.get_ue_golomb(); // ue(v)
+        int num_tile_rows_minus1 = br.get_ue_golomb(); // ue(v)
+        if (!br.get_bits(1)) // uniform_spacing_flag u(1)
+        {
+            for (int i = 0; i < num_tile_columns_minus1; ++i)
+                br.get_ue_golomb(); // column_width_minus1[i] ue(v)
+            for (int i = 0; i < num_tile_rows_minus1; ++i)
+                br.get_ue_golomb(); // row_height_minus1[i] ue(v)
         }
-        loop_filter_across_tiles_enabled_flag;
-        pps_loop_filter_across_slices_enabled_flag;
-        deblocking_filter_control_present_flag;
-        if( deblocking_filter_control_present_flag ) {
-        }
-        deblocking_filter_override_enabled_flag;
-        pps_deblocking_filter_disabled_flag;
-        if( !pps_deblocking_filter_disabled_flag ) {
-            pps_beta_offset_div2;
-            pps_tc_offset_div2;
+        br.get_bits(1); // loop_filter_across_tiles_enabled_flag u(1)
+    }
+    br.get_bits(1); // pps_loop_filter_across_slices_enabled_flag u(1)
+    if (br.get_bits(1)) // deblocking_filter_control_present_flag u(1)
+    {
+        br.get_bits(1); // deblocking_filter_override_enabled_flag u(1)
+        if (!br.get_bits(1)) // pps_deblocking_filter_disabled_flag u(1)
+        {
+            br.get_se_golomb(); // pps_beta_offset_div2 se(v)
+            br.get_se_golomb(); // pps_tc_offset_div2 se(v)
         }
     }
-    pps_scaling_list_data_present_flag;
-    if( pps_scaling_list_data_present_flag )
-        scaling_list_data( );
-    lists_modification_present_flag;
-    log2_parallel_merge_level_minus2;
-    slice_segment_header_extension_present_flag;
-    pps_extension_present_flag;
-    if( pps_extension_present_flag ) {
-        pps_range_extension_flag;
-        pps_multilayer_extension_flag;
-        pps_3d_extension_flag;
-        pps_scc_extension_flag;
-        pps_extension_4bits;
+    if (br.get_bits(1)) // pps_scaling_list_data_present_flag u(1)
+    {
+        ScalingList scaling_list;
+        if (!scalingListData(br, scaling_list, false))
+            return false;
     }
-    if( pps_range_extension_flag )
-        pps_range_extension( );
-    if( pps_multilayer_extension_flag )
-        pps_multilayer_extension( ); /* specified in Annex F */
-    if( pps_3d_extension_flag )
-        pps_3d_extension( ); /* specified in Annex I */
-    if( pps_scc_extension_flag )
-        pps_scc_extension( );
-    if( pps_extension_4bits )
-        while( more_rbsp_data( ) )
-            pps_extension_data_flag;
-    rbsp_trailing_bits( )
+    br.get_bits(1); // lists_modification_present_flag u(1)
+    br.get_ue_golomb(); // log2_parallel_merge_level_minus2 ue(v)
+    br.get_bits(1); // slice_segment_header_extension_present_flag u(1)
+    if (br.get_bits(1)) // pps_extension_present_flag u(1)
+    {
+        br.get_bits(1); // pps_range_extension_flag u(1)
+        br.get_bits(1); // pps_multilayer_extension_flag u(1)
+        br.get_bits(1); // pps_3d_extension_flag u(1)
+        br.get_bits(1); // pps_scc_extension_flag u(1)
+        br.get_bits(4); // pps_extension_4bits u(4)
+        // The extensions are at the end, so there is no need to skip them.
+    }
 #endif
 
     return true;

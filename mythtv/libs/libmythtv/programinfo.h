@@ -28,6 +28,12 @@
 #include "recordingstatus.h"
 #include "recordingtypes.h"
 
+// Let the user choose whether deleted recordings are moved to the "Deleted"
+// recording group.  This is now always done.  If this is defined, recordings
+// can only be undeleted when the setting is enabled.  The strings for the
+// setting are not translated.
+//#define AUTOEXPIRE_INSTEAD_OF_DELETE
+
 /* If NUMPROGRAMLINES gets updated, then MYTH_PROTO_VERSION and MYTH_PROTO_TOKEN
    in mythversion.h need to be bumped, and also follow the instructions in
    myth_version.h about other changes needed when the network protocol changes.
